@@ -1670,6 +1670,13 @@ function serveStatic(req, res, pathname) {
 // ---------------------------------------------------------------- server
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  // dietro al proxy di Railway: chi arriva in http viene mandato su https, poi il browser resta su https (HSTS)
+  const fwd = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  if (fwd === 'http' && (req.method === 'GET' || req.method === 'HEAD')) {
+    res.writeHead(301, { Location: `https://${req.headers.host}${req.url}` });
+    return res.end();
+  }
+  if (fwd === 'https') res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   try {
     rememberBase(req);
     if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname);

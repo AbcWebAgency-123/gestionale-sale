@@ -379,9 +379,20 @@ input:focus, select:focus, textarea:focus { box-shadow: 0 0 0 4px rgba(10, 97, 9
 /* pagina di accesso */
 .login-wrap { grid-template-columns: 1.15fr 1fr; }
 .login-art { background: radial-gradient(900px 600px at 0% 0%, rgba(255,255,255,.10), transparent 60%), radial-gradient(700px 500px at 100% 100%, rgba(167,64,107,.45), transparent 60%), linear-gradient(150deg, #063f3d 0%, #0a615f 55%, #0b5a58 100%); }
-.login-logo { height: 70px; width: auto; display: block; }
-.login-art h1 { font-family: var(--serif); font-size: 54px; font-weight: 600; line-height: 1.02; max-width: 520px; }
-.login-art h1 em { font-style: italic; color: #f3b9cf; }
+/* il logo non deve allargarsi con la colonna (era stirato): proporzioni fisse, misura che cresce con lo schermo */
+.login-logo { height: clamp(52px, 4.6vw, 96px); width: auto; max-width: 100%; object-fit: contain; align-self: flex-start; display: block; }
+.login-art { padding: clamp(32px, 3.8vw, 96px); }
+.login-art h1 { font-family: var(--serif); font-size: clamp(40px, 3.6vw, 84px); font-weight: 600; line-height: 1.02; max-width: 14em; }
+.login-art p { font-size: clamp(16px, 1.15vw, 24px) !important; max-width: 30em; }
+.login-art .preview { max-width: min(100%, 44vw, 860px); gap: clamp(8px, .8vw, 16px); }
+.login-art .preview div { height: clamp(84px, 6.4vw, 140px); font-size: clamp(11px, .8vw, 15px); padding: clamp(10px, .8vw, 16px); }
+.login-art .preview i { width: clamp(9px, .6vw, 13px); height: clamp(9px, .6vw, 13px); }
+@media (min-width: 1800px) {
+  .login-form form { max-width: 500px; padding: 52px 46px; }
+  .login-form h2 { font-size: 46px; }
+  .login-form input, .login-form .btn { height: 52px; font-size: 16px; }
+}
+.login-art h1 em { font-style: italic; color: #f3b9cf; display: block; }
 .login-art p { font-size: 17px; }
 .login-art .preview div { border-radius: 16px; background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.16); }
 .login-form { background: var(--bg); }
