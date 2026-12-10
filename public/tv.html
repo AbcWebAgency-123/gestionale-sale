@@ -23,6 +23,21 @@
     li b { flex: none; width: 4.4vh; height: 4.4vh; border-radius: 50%; background: #a7406b; display: grid; place-items: center; font-size: 2.2vh; }
     .small { font-size: 1.8vh; opacity: .6; margin-top: 4vh; }
     .ok { font-size: 3vh; color: #9ff0d2; margin-top: 3vh; }
+    /* schermi verticali o stretti (telefono, monitor in verticale): misure sulla larghezza e passaggi in colonna */
+    @media (max-aspect-ratio: 1/1) {
+      body { overflow: auto; align-items: start; }
+      .wrap { padding: 6vw 6vw 8vw; width: 100%; }
+      img.logo { height: auto; width: min(70vw, 420px); margin-bottom: 6vw; }
+      h1 { font-size: clamp(26px, 8vw, 64px); line-height: 1.1; }
+      p { font-size: clamp(15px, 4.2vw, 28px); margin-top: 3vw; }
+      .code { margin: 7vw auto 6vw; gap: 3vw; }
+      .code span { width: 19vw; height: 25vw; border-radius: 3.5vw; font-size: 16vw; box-shadow: 0 3vw 6vw rgba(0,0,0,.3); }
+      ol { flex-direction: column; gap: 3vw; align-items: stretch; max-width: 640px; margin: 0 auto; }
+      li { max-width: none; font-size: clamp(15px, 4.2vw, 26px); padding: 4vw; border-radius: 3.5vw; gap: 3.5vw; align-items: center; }
+      li b { width: clamp(28px, 8vw, 48px); height: clamp(28px, 8vw, 48px); font-size: clamp(14px, 4vw, 22px); }
+      .small { font-size: clamp(13px, 3.4vw, 22px); margin-top: 6vw; }
+      .ok { font-size: clamp(18px, 5vw, 32px); margin-top: 5vw; }
+    }
   </style>
 </head>
 <body>
