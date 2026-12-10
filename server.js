@@ -992,6 +992,23 @@ route('GET', '/api/display/state', (req, res, ctx) => {
   if (a.lobby) return send(res, 200, { ...base, lobby: true, rooms: roomsList().map((r) => roomState(r, s, n)) });
   send(res, 200, { ...base, lobby: false, ...roomState(a.room, s, n), week: roomWeek(a.room, s, n), book_url: `${BASE()}/index.html?prenota=${a.room.id}`, gym_saturday: s.gym_saturday === '1' });
 }, { public: true });
+// ---------------------------------------------------------------- collegamento dei televisori con un codice
+// Il TV apre /tv e mostra un codice di 4 cifre; dal pannello si sceglie la sala e si digita il codice.
+const tvCodes = new Map(); // codice -> { exp, token }
+function newTvCode() {
+  for (const [k, v] of tvCodes) if (v.exp < Date.now()) tvCodes.delete(k);
+  let c; do { c = String(crypto.randomInt(1000, 10000)); } while (tvCodes.has(c));
+  tvCodes.set(c, { exp: Date.now() + 15 * 60 * 1000, token: null });
+  return c;
+}
+route('POST', '/api/tv/code', (req, res) => send(res, 200, { code: newTvCode(), expires_in: 900 }), { public: true });
+route('GET', '/api/tv/code/:code', (req, res, ctx) => {
+  const v = tvCodes.get(ctx.params.code);
+  if (!v || v.exp < Date.now()) return send(res, 410, { error: 'Codice scaduto' });
+  if (v.token) { tvCodes.delete(ctx.params.code); return send(res, 200, { token: v.token }); }
+  send(res, 200, { waiting: true });
+}, { public: true });
+
 // Settimana della sala per il monitor accanto alla porta (nel weekend mostra la settimana successiva)
 function roomWeek(room, s, n) {
   const satOpen = room.kind === 'palestra' && s.gym_saturday === '1';
@@ -1031,6 +1048,17 @@ route('POST', '/api/display/end', (req, res, ctx) => {
 
 // --- amministrazione
 const A = { admin: true };
+route('POST', '/api/admin/tv/pair', (req, res, ctx) => {
+  const code = String(ctx.body.code || '').replace(/\D/g, '');
+  const v = tvCodes.get(code);
+  need(v && v.exp > Date.now(), 404, 'Codice non valido o scaduto: controlla il numero sul televisore');
+  let token; let label;
+  if (ctx.body.lobby) { token = getSettings().lobby_token; label = 'Ingresso'; }
+  else { const r = db.prepare('SELECT name,display_token FROM rooms WHERE id=?').get(+ctx.body.room_id); need(r, 404, 'Sala non trovata'); token = r.display_token; label = r.name; }
+  v.token = token;
+  audit(ctx.user.id, 'tv_collegato', { display: label });
+  send(res, 200, { ok: true, display: label });
+}, A);
 route('GET', '/api/admin/companies', (req, res) => {
   const n = now(); const month = n.date.slice(0, 7);
   const rows = db.prepare(`SELECT c.*, (SELECT COUNT(*) FROM users u WHERE u.company_id=c.id) users_count FROM companies c ORDER BY c.name COLLATE NOCASE`).all();
@@ -1624,6 +1652,7 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=u
 function serveStatic(req, res, pathname) {
   if (pathname === '/') pathname = '/index.html';
   if (pathname === '/display') pathname = '/display.html';
+  if (pathname === '/tv') pathname = '/tv.html';
   if (pathname === '/admin') pathname = '/admin.html';
   if (pathname === '/registrazione') pathname = '/registrazione.html';
   const file = path.normalize(path.join(PUBLIC_DIR, pathname));

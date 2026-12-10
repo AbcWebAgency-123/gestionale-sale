@@ -1,7 +1,7 @@
 /* Display da tablet: fuori dalla sala (?token=…) oppure nell'atrio (token atrio) */
 const token = new URLSearchParams(location.search).get('token');
 const root = document.getElementById('root');
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const GIORNI = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
 const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
@@ -24,6 +24,7 @@ async function load() {
   try {
     const r = await fetch(`/api/display/state?token=${encodeURIComponent(token)}`, { cache: 'no-store' });
     const data = await r.json();
+    if (!r.ok && r.status === 404 && /[?&]tv=1/.test(location.search)) { location.replace('tv.html?reset=1'); return; }
     if (!r.ok) { root.innerHTML = `<div class="setup"><div><h1>Display non configurato</h1><p>${esc(data.error || 'Errore')}.<br>Copia di nuovo il link del display da Amministrazione → Sale e display.</p></div></div>`; return; }
     st = data; tz = data.timezone || tz;
     document.getElementById('offline').style.display = 'none';
@@ -155,7 +156,7 @@ function weekScreen({ cls, word, sub, meeting, actions }) {
   root.innerHTML = `<div class="wk">
     <section class="wk-main">
       <header class="wk-head"><img class="logo" src="brand/logo-bianco.png" alt="CARDO Centro Uffici">
-        <div class="wk-title"><h1>${gym ? '🏋️ ' : ''}${esc(room.name)}</h1><span>${gym ? `Massimo 1 uomo + 1 donna per fascia${gslots ? ` · fasce da ${toMin(gslots[0].end) - toMin(gslots[0].start)} min dalle ${gslots[0].start} alle ${gslots.at(-1).end}` : ''}` : `👥 ${room.capacity} posti`}${room.location ? ' · ' + esc(room.location) : ''} · Settimana ${range}</span></div></header>
+        <div class="wk-title"><h1>${gym ? '🏋️ ' : ''}${esc(room.name)}</h1><span>${gym ? `Massimo 1 uomo + 1 donna per fascia${gslots ? ` · fasce da ${toMin(gslots[0].end) - toMin(gslots[0].start)} min dalle ${gslots[0].start} alle ${gslots[gslots.length - 1].end}` : ''}` : `👥 ${room.capacity} posti`}${room.location ? ' · ' + esc(room.location) : ''} · Settimana ${range}</span></div></header>
       <div class="wk-grid" style="--n:${w.days.length};grid-template-columns:7vh repeat(${w.days.length}, 1fr)">
         <div class="wk-axis"><div class="wk-day"></div><div class="wk-body">${hours.map((t) => `<span style="top:${((t - o) / span) * 100}%">${hhmm(t)}</span>`).join('')}</div></div>
         ${cols}
@@ -240,10 +241,10 @@ if (token) {
   const connect = () => { const es = new EventSource(`/api/events?token=${encodeURIComponent(token)}`); es.addEventListener('changed', () => setTimeout(load, 200)); es.onerror = () => { es.close(); setTimeout(connect, 10000); }; };
   connect();
   // schermo sempre acceso (dove supportato) e ricarica notturna di sicurezza
-  const wake = async () => { try { await navigator.wakeLock?.request('screen'); } catch { /* ignore */ } };
+  const wake = async () => { try { if (navigator.wakeLock) await navigator.wakeLock.request('screen'); } catch { /* ignore */ } };
   wake(); document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && wake());
   setInterval(() => { const n = clockNow(); if (n.time === '03:00') location.reload(); }, 60000);
 }
 const fs = document.getElementById('fs');
-fs.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+fs.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : (document.documentElement.requestFullscreen && document.documentElement.requestFullscreen()));
 document.addEventListener('fullscreenchange', () => (fs.style.display = document.fullscreenElement ? 'none' : ''));

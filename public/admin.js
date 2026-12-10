@@ -326,30 +326,45 @@ async function iscrizioni() {
 async function sale() {
   const [rooms, settings] = await Promise.all([api('/api/admin/rooms'), api('/api/admin/settings')]);
   const link = (t) => `${location.origin}/display.html?token=${t}`;
-  C().innerHTML = head('Sale e display', 'Configura le sale e i tablet posizionati accanto a ciascuna porta', '<button class="btn btn-primary" id="add">+ Nuova sala</button>') + `
+  C().innerHTML = head('Sale e display', 'Configura le sale e i televisori o tablet accanto a ciascuna porta', '<button class="btn btn-primary" id="add">+ Nuova sala</button>') + `
     <div class="room-cards">${rooms.map((r) => `
       <div class="card room-card" style="border-top-color:${r.color}${r.active ? '' : ';opacity:.6'}">
         <div style="display:flex;gap:10px;align-items:flex-start"><div style="flex:1"><h3>${esc(r.name)} ${r.active ? '' : '<span class="tag">non attiva</span>'}</h3><p class="muted small" style="margin:0">${r.kind === 'palestra' ? '🏋️ Palestra · max ' + r.capacity + ' persone per ora' : r.capacity + ' posti' + (r.kind === 'reception' ? ' · prenotazione alla reception' : '')}${r.location ? ' · ' + esc(r.location) : ''}</p></div><button class="btn btn-ghost btn-sm" data-edit="${r.id}">Modifica</button> ${DEL(r.id)}</div>
         <p class="small" style="margin:10px 0 0;color:var(--text-2)">${esc(r.equipment) || '<span class="muted">Nessuna dotazione indicata</span>'}</p>
         <div class="small" style="margin-top:14px;font-weight:600">Link del display</div>
         <div class="link-box"><input readonly value="${link(r.display_token)}"><button class="btn btn-ghost btn-sm" data-copy="${link(r.display_token)}">Copia</button><a class="btn btn-ghost btn-sm" target="_blank" href="${link(r.display_token)}">Apri</a></div>
-        <button class="btn btn-ghost btn-sm" style="margin-top:10px" data-token="${r.id}">Rigenera link</button>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" data-tv="${r.id}">📺 Collega TV</button><button class="btn btn-ghost btn-sm" data-token="${r.id}">Rigenera link</button></div>
         <div class="door-row">${r.shelly_id ? `<span class="small">🔓 Serratura collegata <span class="muted">· ${esc(r.shelly_id)} · canale ${r.shelly_channel || 0}</span></span><button class="btn btn-accent btn-sm" data-open="${r.id}">Apri porta</button>` : '<span class="small muted">🔒 Serratura Shelly non collegata · imposta l\'ID in Modifica</span>'}</div>
       </div>`).join('')}
       <div class="card room-card" style="border-top-color:#0f172a">
         <h3>Display atrio / reception</h3><p class="muted small" style="margin:0">Mostra lo stato di tutte le sale su un unico schermo, ideale all'ingresso o agli ascensori.</p>
         <div class="link-box" style="margin-top:28px"><input readonly value="${link(settings.lobby_token)}"><button class="btn btn-ghost btn-sm" data-copy="${link(settings.lobby_token)}">Copia</button><a class="btn btn-ghost btn-sm" target="_blank" href="${link(settings.lobby_token)}">Apri</a></div>
-        <button class="btn btn-ghost btn-sm" style="margin-top:10px" id="lobby-regen">Rigenera link</button>
+        <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" data-tv="lobby">📺 Collega TV</button><button class="btn btn-ghost btn-sm" id="lobby-regen">Rigenera link</button></div>
       </div>
     </div>
-    <div class="card card-pad" style="margin-top:20px"><h3 style="font-size:15px">Come configurare i tablet</h3>
-      <ol class="rules"><li>Collega il tablet alla rete Wi-Fi dello stabile e alla corrente (consigliato un supporto a parete con alimentazione).</li>
-      <li>Apri il <b>link del display</b> della sala nel browser del tablet (copialo qui sopra o invialo per email).</li>
-      <li>Blocca il tablet sulla pagina: su Android usa un'app kiosk (es. <i>Fully Kiosk Browser</i>), su iPad attiva <i>Accesso guidato</i> da Impostazioni → Accessibilità.</li>
-      <li>Disattiva lo spegnimento automatico dello schermo. Il display si aggiorna da solo in tempo reale.</li>
-      <li>Se un tablet viene smarrito o rubato, premi <b>Rigenera link</b>: il vecchio indirizzo smetterà di funzionare.</li></ol></div>`;
+    <div class="card card-pad" style="margin-top:20px"><h3 style="font-size:15px">Come collegare un televisore o un tablet</h3>
+      <ol class="rules"><li>Collega il televisore a internet (Wi-Fi o cavo di rete) e apri il suo <b>browser</b> (es. <i>Internet</i> su Samsung, <i>Web Browser</i> su LG, Chrome o Silk su Android TV / Fire TV).</li>
+      <li>Vai all'indirizzo <b>${location.host}/tv</b>: sullo schermo compare un codice di 4 cifre.</li>
+      <li>Qui premi <b>📺 Collega TV</b> sulla sala giusta e scrivi il codice: il calendario della sala comparirà da solo sul televisore.</li>
+      <li>Imposta <b>${location.host}/tv</b> come pagina iniziale del browser del televisore: dopo ogni accensione riaprirà da solo la sala collegata.</li>
+      <li>Nelle impostazioni del televisore disattiva risparmio energetico e salvaschermo; se vuoi, programma accensione e spegnimento (es. 6:15–20:30).</li>
+      <li>Per spostare un televisore su un'altra sala apri <b>${location.host}/tv?reset=1</b> e ricollegalo. Se un dispositivo viene rubato, premi <b>Rigenera link</b>.</li></ol></div>`;
   $$('[data-copy]').forEach((b) => (b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast('Link copiato'); } catch { b.previousElementSibling.select(); document.execCommand('copy'); toast('Link copiato'); } }));
   $$('[data-edit]').forEach((b) => (b.onclick = () => roomModal(rooms.find((r) => r.id === +b.dataset.edit))));
+  $$('[data-tv]').forEach((b) => (b.onclick = () => {
+    const lobby = b.dataset.tv === 'lobby'; const r = lobby ? null : rooms.find((x) => x.id === +b.dataset.tv);
+    const name = lobby ? 'Display atrio / reception' : r.name;
+    const m = openModal(`<div class="modal-head"><h3>📺 Collega un televisore a ${esc(name)}</h3><button class="icon-btn" data-close>✕</button></div>
+      <form class="modal-body" id="tvf"><p style="margin-top:0">Sul televisore apri <b>${location.host}/tv</b> e scrivi qui il codice che compare sullo schermo.</p>
+      <label class="field"><span>Codice del televisore</span><input name="code" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0000" style="font-size:28px;letter-spacing:.4em;text-align:center;font-weight:800" required></label>
+      <div class="form-error" id="tv-err"></div></form>
+      <div class="modal-foot"><button class="btn btn-ghost" data-close>Annulla</button><button class="btn btn-primary" id="tv-go">Collega</button></div>`);
+    const f = $('#tvf', m.el); setTimeout(() => f.code.focus(), 50);
+    const go = async (e) => { if (e) e.preventDefault(); $('#tv-err', m.el).textContent = '';
+      try { await api('/api/admin/tv/pair', { method: 'POST', body: lobby ? { lobby: true, code: f.code.value } : { room_id: r.id, code: f.code.value } }); m.close(); toast(`📺 Televisore collegato a ${name}`); }
+      catch (err) { $('#tv-err', m.el).textContent = err.message; } };
+    f.onsubmit = go; $('#tv-go', m.el).onclick = go;
+  }));
   $$('[data-open]').forEach((b) => (b.onclick = async () => {
     const r = rooms.find((x) => x.id === +b.dataset.open);
     if (!await confirmBox(`Aprire la porta di ${r.name}?`, 'La serratura si sbloccherà subito. L\'apertura viene registrata nel registro attività.', { okText: 'Apri porta' })) return;

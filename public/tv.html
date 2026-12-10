@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a615f">
+  <title>Collega questo televisore · CARDO</title>
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <style>
+    * { box-sizing: border-box; margin: 0; }
+    html, body { height: 100%; }
+    body { display: grid; place-items: center; text-align: center; font-family: Manrope, system-ui, sans-serif; color: #fff;
+      background: radial-gradient(1200px 700px at 20% 0%, #0c5a58 0%, transparent 60%), #0b2928; overflow: hidden; }
+    .wrap { padding: 4vh 5vw; }
+    img.logo { height: 9vh; margin-bottom: 5vh; }
+    h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 6vh; }
+    p { font-size: 2.6vh; opacity: .85; margin-top: 1.6vh; line-height: 1.45; }
+    .code { margin: 5vh auto 4vh; display: flex; gap: 2vh; justify-content: center; }
+    .code span { width: 15vh; height: 19vh; border-radius: 2.4vh; background: #fff; color: #074b49; display: grid; place-items: center;
+      font-size: 13vh; font-weight: 800; font-variant-numeric: tabular-nums; box-shadow: 0 2vh 5vh rgba(0,0,0,.3); }
+    ol { list-style: none; padding: 0; display: flex; gap: 2vw; justify-content: center; margin-top: 2vh; }
+    li { background: rgba(255,255,255,.08); border-radius: 2vh; padding: 2vh 2.4vh; font-size: 2.2vh; max-width: 26vw; line-height: 1.4; text-align: left; display: flex; gap: 1.4vh; }
+    li b { flex: none; width: 4.4vh; height: 4.4vh; border-radius: 50%; background: #a7406b; display: grid; place-items: center; font-size: 2.2vh; }
+    .small { font-size: 1.8vh; opacity: .6; margin-top: 4vh; }
+    .ok { font-size: 3vh; color: #9ff0d2; margin-top: 3vh; }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="root"><img class="logo" src="brand/logo-bianco.png" alt="CARDO Centro Uffici"><p>Caricamento…</p></div>
+  <script>
+    // Pagina da aprire sul televisore: mostra un codice, l'amministrazione lo collega a una sala
+    // e il televisore apre da solo il calendario di quella sala. Il collegamento viene ricordato.
+    const KEY = 'cardo-tv-token';
+    const root = document.getElementById('root');
+    const get = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+    const set = (t) => { try { localStorage.setItem(KEY, t); } catch {} };
+    const params = new URLSearchParams(location.search);
+    if (params.has('reset')) { try { localStorage.removeItem(KEY); } catch {} }
+    const go = (t) => location.replace(`display.html?token=${encodeURIComponent(t)}&tv=1`);
+    const saved = get();
+    if (saved && !params.has('reset')) go(saved); else start();
+
+    async function start() {
+      let code;
+      try { code = (await (await fetch('/api/tv/code', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()).code; }
+      catch { root.innerHTML = '<p>Nessuna connessione a internet. Nuovo tentativo tra qualche secondo…</p>'; return setTimeout(start, 5000); }
+      root.innerHTML = `<img class="logo" src="brand/logo-bianco.png" alt="CARDO Centro Uffici">
+        <h1>Collega questo televisore</h1>
+        <p>Inserisci questo codice nel gestionale per mostrare qui il calendario di una sala.</p>
+        <div class="code">${code.split('').map((c) => `<span>${c}</span>`).join('')}</div>
+        <ol><li><b>1</b><span>Dal computer o dal telefono apri il <strong>pannello amministratore</strong></span></li>
+        <li><b>2</b><span>Vai su <strong>Sale e display</strong> e premi <strong>Collega TV</strong> sulla sala giusta</span></li>
+        <li><b>3</b><span>Scrivi il codice: il calendario della sala comparirà qui da solo</span></li></ol>
+        <div class="small">Il codice vale 15 minuti. Il televisore ricorderà la sala anche dopo lo spegnimento.</div>`;
+      const until = Date.now() + 14.5 * 60 * 1000;
+      const poll = async () => {
+        if (Date.now() > until) return start();
+        try {
+          const r = await fetch(`/api/tv/code/${code}`);
+          if (r.status === 410) return start();
+          const j = await r.json();
+          if (j.token) { set(j.token); root.insertAdjacentHTML('beforeend', '<div class="ok">✓ Collegato! Apertura del calendario…</div>'); return setTimeout(() => go(j.token), 1200); }
+        } catch {}
+        setTimeout(poll, 3000);
+      };
+      setTimeout(poll, 3000);
+    }
+  </script>
+</body>
+</html>
