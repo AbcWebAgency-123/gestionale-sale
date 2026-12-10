@@ -132,6 +132,7 @@ addColumn('users', 'gym_waiver_at', 'TEXT');
 addColumn('users', 'gym_waiver_note', "TEXT DEFAULT ''");
 addColumn('rooms', 'kind', "TEXT NOT NULL DEFAULT 'sala'");
 addColumn('rooms', 'shelly_id', 'TEXT');
+addColumn('rooms', 'display_note', "TEXT NOT NULL DEFAULT ''");
 addColumn('rooms', 'shelly_channel', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('bookings', 'door_opened_at', 'TEXT');
 addColumn('bookings', 'gender', 'TEXT');
@@ -658,7 +659,7 @@ const BOOKING_SELECT = `SELECT b.*, c.name company_name, u.name user_name, r.nam
   LEFT JOIN companies c ON c.id=b.company_id LEFT JOIN users u ON u.id=b.user_id JOIN rooms r ON r.id=b.room_id`;
 
 function roomsList(all = false) {
-  return db.prepare(`SELECT id,name,kind,capacity,location,equipment,color,sort_order,active,(shelly_id IS NOT NULL AND shelly_id<>'') has_door${all ? ',display_token,shelly_id,shelly_channel' : ''} FROM rooms ${all ? '' : 'WHERE active=1'} ORDER BY sort_order,id`).all().map((r) => ({ ...r, has_door: !!r.has_door }));
+  return db.prepare(`SELECT id,name,kind,capacity,location,equipment,color,sort_order,active,(shelly_id IS NOT NULL AND shelly_id<>'') has_door${all ? ',display_token,shelly_id,shelly_channel,display_note' : ''} FROM rooms ${all ? '' : 'WHERE active=1'} ORDER BY sort_order,id`).all().map((r) => ({ ...r, has_door: !!r.has_door }));
 }
 
 // ---------------------------------------------------------------- display (tablet fuori dalle sale)
@@ -691,7 +692,7 @@ function roomState(room, s, n) {
   if (status === 'libera' && (n.min < toMin(hrs.open) || n.min >= toMin(hrs.close))) status = 'fuori_orario';
   const freeUntil = !current ? (next ? next.start : hrs.close) : null;
   return {
-    room: { id: room.id, name: room.name, kind: room.kind || 'sala', capacity: room.capacity, location: room.location, equipment: room.equipment, color: room.color },
+    room: { id: room.id, name: room.name, kind: room.kind || 'sala', capacity: room.capacity, location: room.location, equipment: room.equipment, color: room.color, note: room.display_note || '' },
     status, open, current, current_all: currentAll, next, free_until: freeUntil, today: items,
     hours: hrs, slots: room.kind === 'palestra' ? gymSlots(s) : null,
   };
@@ -1215,12 +1216,14 @@ function roomFields(b) {
 }
 route('POST', '/api/admin/rooms', (req, res, ctx) => {
   const r = db.prepare('INSERT INTO rooms(name,capacity,location,equipment,color,sort_order,active,kind,display_token,shelly_id,shelly_channel) VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(...roomFields(ctx.body), crypto.randomBytes(16).toString('hex'), ...shellyFields(ctx.body));
+  if (ctx.body.display_note) db.prepare('UPDATE rooms SET display_note=? WHERE id=?').run(str(ctx.body.display_note, 400), r.lastInsertRowid);
   audit(ctx.user.id, 'sala_creata', ctx.body.name); broadcast(); send(res, 201, { id: Number(r.lastInsertRowid) });
 }, A);
 const shellyFields = (b) => [str(b.shelly_id, 80).replace(/\s+/g, '') || null, Math.max(0, Math.min(3, parseInt(b.shelly_channel, 10) || 0))];
 route('PUT', '/api/admin/rooms/:id', (req, res, ctx) => {
   db.prepare('UPDATE rooms SET name=?,capacity=?,location=?,equipment=?,color=?,sort_order=?,active=?,kind=? WHERE id=?').run(...roomFields(ctx.body), +ctx.params.id);
   if ('shelly_id' in ctx.body) db.prepare('UPDATE rooms SET shelly_id=?, shelly_channel=? WHERE id=?').run(...shellyFields(ctx.body), +ctx.params.id);
+  if ('display_note' in ctx.body) db.prepare('UPDATE rooms SET display_note=? WHERE id=?').run(str(ctx.body.display_note, 400), +ctx.params.id);
   audit(ctx.user.id, 'sala_modificata', ctx.params.id); broadcast(); send(res, 200, { ok: true });
 }, A);
 route('POST', '/api/admin/rooms/:id/open', async (req, res, ctx) => {

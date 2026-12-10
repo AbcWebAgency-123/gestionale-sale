@@ -123,6 +123,15 @@ function bookUrl() {
 function qrSvg(text) {
   try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch { return ''; }
 }
+// informazioni della sala sul televisore: posti, dotazioni e avviso scritto dall'amministrazione
+function roomInfo(room) {
+  const eq = String(room.equipment || '').split(/[,;·]+/).map((x) => x.trim()).filter(Boolean);
+  if (!eq.length && !room.note) return '';
+  return `<div class="wk-info">
+    ${eq.length ? `<div class="wk-info-h">In questa sala</div><div class="wk-eq">${eq.map((x) => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
+    ${room.note ? `<div class="wk-note">ℹ️ ${esc(room.note)}</div>` : ''}
+  </div>`;
+}
 function weekScreen({ cls, word, sub, meeting, actions }) {
   const n = clockNow(); const room = st.room; const gym = room.kind === 'palestra';
   const w = st.week || { days: [], bookings: [] };
@@ -167,6 +176,7 @@ function weekScreen({ cls, word, sub, meeting, actions }) {
       <div class="wk-status"><div class="wk-word">${word}</div><div class="status-sub">${sub}</div></div>
       ${meeting}
       ${actions ? `<div class="actions">${actions}</div>` : ''}
+      ${roomInfo(room)}
       <div class="wk-qr"><div class="qr">${qrSvg(bookUrl())}</div>
         <div><b>${pick ? `Prenota ${GG[new Date(pick.date + 'T12:00:00Z').getUTCDay()].toLowerCase()} ${Number(pick.date.slice(8))} alle ${pick.start}` : `Prenota ${gym ? 'la palestra' : 'questa sala'}`}</b>
         <span>Inquadra il codice con il telefono e accedi: ${pick ? 'trovi già giorno e orario scelti.' : 'trovi già la sala selezionata.'}${'ontouchstart' in window && !pick ? ' Oppure tocca uno spazio libero nel calendario.' : ''}</span></div></div>
