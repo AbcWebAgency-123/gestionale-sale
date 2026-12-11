@@ -169,6 +169,7 @@ const DEFAULT_SETTINGS = {
   gym_slots: '06:30-07:15,07:30-08:15,08:30-09:15,09:30-10:15,10:30-11:15,11:30-12:15,12:30-13:15,13:30-14:15,14:30-15:15,15:30-16:15,16:30-17:15,17:30-18:15,18:30-19:15,19:30-20:15',
   current_month_only: '1',           // le aziende prenotano solo nel mese in corso…
   next_month_open_day: '20',         // …e dal giorno 20 anche nel mese successivo
+  gym_same_day_fill: '1',            // palestra: nel giorno stesso il posto libero dell'altro sesso può essere preso
   gym_rotation: '1',                 // palestra: niente stesso giorno e ora in due settimane consecutive
   door_open_minutes_before: '5',     // la porta si apre da N minuti prima dell'inizio fino alla fine
   door_pulse_seconds: '3',           // dopo N secondi il relè torna a riposo (0 = lo gestisce la Shelly)
@@ -560,7 +561,9 @@ function gymIssue(room, date, start, end, gender, userId, excludeId = 0) {
   const rule = getSettings().gym_rule;
   const max = rule === 'uno_per_sesso' ? 2 : Math.max(1, room.capacity || 2);
   if (rows.length >= max) return `Palestra al completo in questa fascia (massimo ${max} persone)`;
-  if (rule === 'uno_per_sesso' && rows.some((r) => r.gender === gender)) return gender === 'F' ? 'Il posto donna di questa fascia è già occupato' : 'Il posto uomo di questa fascia è già occupato';
+  // nel giorno stesso, se nella fascia c'è una sola persona, il posto rimasto libero può essere preso anche dallo stesso sesso
+  const sameDayFill = getSettings().gym_same_day_fill === '1' && date === now().date && rows.length === 1;
+  if (rule === 'uno_per_sesso' && !sameDayFill && rows.some((r) => r.gender === gender)) return gender === 'F' ? 'Il posto donna di questa fascia è già occupato' : 'Il posto uomo di questa fascia è già occupato';
   if (rule === 'stesso_sesso' && rows.some((r) => r.gender && r.gender !== gender)) return `In questa fascia la palestra è già prenotata da ${gender === 'F' ? 'uomini' : 'donne'}`;
   return null;
 }
@@ -754,6 +757,7 @@ route('GET', '/api/config', (req, res, ctx) => {
     bookable_months: bookableMonths(n.date, s).months,
     next_month_open_day: parseInt(s.next_month_open_day, 10) || 0,
     gym_rotation: s.gym_rotation === '1',
+    gym_same_day_fill: s.gym_same_day_fill === '1',
     doors: { on: shelly.configured(), before: parseInt(s.door_open_minutes_before, 10) || 0 },
     gym_weekly_hours: parseFloat(String(s.gym_weekly_hours || '').replace(',', '.')) || 0,
     gym_week: { this: gymHoursInWeek(ctx.user.id, n.date), monday: mondayOf(n.date) },
@@ -1268,7 +1272,7 @@ route('DELETE', '/api/admin/closures/:date', (req, res, ctx) => {
 }, A);
 
 const EDITABLE_SETTINGS = ['building_name', 'open_time', 'close_time', 'slot_minutes', 'max_hours_per_booking', 'max_advance_days', 'max_active_per_company', 'max_repeat_weeks', 'checkin_required', 'checkin_grace_minutes', 'show_titles_to_others', 'display_show_title', 'display_show_company',
-  'default_monthly_quota_hours', 'registration_enabled', 'registration_approval', 'gym_saturday', 'gym_weekly_hours', 'gym_slots', 'current_month_only', 'next_month_open_day', 'gym_rotation', 'door_open_minutes_before', 'door_pulse_seconds', 'door_counts_as_checkin', 'admin_notify_email', 'reminders_enabled', 'penalties_enabled', 'penalty_amount', 'cancel_notice_hours', 'gym_rule', 'gym_waiver_email'];
+  'default_monthly_quota_hours', 'registration_enabled', 'registration_approval', 'gym_saturday', 'gym_weekly_hours', 'gym_slots', 'current_month_only', 'next_month_open_day', 'gym_rotation', 'gym_same_day_fill', 'door_open_minutes_before', 'door_pulse_seconds', 'door_counts_as_checkin', 'admin_notify_email', 'reminders_enabled', 'penalties_enabled', 'penalty_amount', 'cancel_notice_hours', 'gym_rule', 'gym_waiver_email'];
 route('GET', '/api/admin/settings', (req, res) => send(res, 200, { ...getSettings(), smtp_configured: mailer.isConfigured(), gym_template_custom: fs.existsSync(path.join(DATA_DIR, 'modulo-palestra.pdf')) }), A);
 route('PUT', '/api/admin/settings', (req, res, ctx) => {
   const b = ctx.body;

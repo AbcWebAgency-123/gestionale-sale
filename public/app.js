@@ -364,7 +364,7 @@ function renderGrid() {
     const r = rooms[ri]; const s = Math.floor(slotIndex(b.start)); const e = Math.max(s + 1, Math.ceil(slotIndex(b.end))); const span = e - s;
     const own = b.own_company;
     if (isGym(r)) {
-      const half = cfg.gym_rule === 'uno_per_sesso' ? `gym-${b.gender || 'M'}` : '';
+      const half = cfg.gym_rule === 'uno_per_sesso' ? `gym-${gymLane(b, dayBookings)}` : '';
       const gStyle = b.mine ? `background:${r.color};border-color:${r.color};color:#fff` : `background:color-mix(in srgb, ${r.color} 10%, white);border-color:color-mix(in srgb, ${r.color} 35%, white);color:color-mix(in srgb, ${r.color} 70%, #0f172a)`;
       body += `<div class="booking gym ${half} ${b.mine ? '' : 'other'}" data-id="${b.id}" style="grid-row:${s + 1}/${e + 1};grid-column:${ri + 2};${gStyle}" title="Palestra ${b.start}–${b.end} · ${GENDER[b.gender] || ''}">
         <span class="b-time">${b.start}</span><span class="b-title">${b.mine ? 'Tu' : GENDER[b.gender] || 'Occupato'}</span><span class="b-sub">${b.mine ? GENDER[b.gender] || '' : esc(b.company_name)}</span></div>`;
@@ -721,7 +721,7 @@ async function gymModal({ date, start }) {
       <div class="field" style="margin-bottom:6px"><span>Accesso</span></div>
       <div class="gender-pick" id="gp"></div>
       <div class="summary-pill" id="g-week"></div>
-      <p class="muted small" style="margin:0">${{ uno_per_sesso: 'In ogni fascia possono allenarsi al massimo un uomo e una donna.', stesso_sesso: 'In ogni fascia massimo 2 persone dello stesso sesso.', misto: `In ogni fascia massimo ${gym.capacity} persone.` }[cfg.gym_rule] || ''} Ricordati di confermare la presenza sul tablet all'ingresso.</p>
+      <p class="muted small" style="margin:0">${{ uno_per_sesso: 'In ogni fascia possono allenarsi al massimo un uomo e una donna.' + (cfg.gym_same_day_fill ? ' Nel giorno stesso, se il posto dell\'altro sesso è ancora libero, può prenotarlo chiunque.' : ''), stesso_sesso: 'In ogni fascia massimo 2 persone dello stesso sesso.', misto: `In ogni fascia massimo ${gym.capacity} persone.` }[cfg.gym_rule] || ''} Ricordati di confermare la presenza sul tablet all'ingresso.</p>
       <div class="form-error" id="g-err"></div>
     </form>
     <div class="modal-foot"><button class="btn btn-ghost" data-close>Chiudi</button><button class="btn btn-accent" form="gf" id="g-save">Prenota</button></div>`);
@@ -730,7 +730,8 @@ async function gymModal({ date, start }) {
     const d = form.date.value;
     const list = (state.week.includes(d) ? state.bookings.filter((x) => x.date === d) : await api(`/api/bookings?date=${d}`).catch(() => [])).filter((x) => x.room_id === gym.id);
     const taken = (t, g) => list.filter((x) => x.start < endOf(t) && x.end > t && (!g || x.gender === g));
-    const full = (t) => cfg.gym_rule === 'uno_per_sesso' ? taken(t, 'M').length && taken(t, 'F').length : taken(t).length >= (cfg.gym_rule === 'misto' ? gym.capacity : 2);
+    const sameDay = cfg.gym_same_day_fill && d === n.date; // oggi il posto libero vale per tutti
+    const full = (t) => cfg.gym_rule === 'uno_per_sesso' ? taken(t).length >= 2 || (!sameDay && taken(t, 'M').length && taken(t, 'F').length) : taken(t).length >= (cfg.gym_rule === 'misto' ? gym.capacity : 2);
     const past = (t) => d < n.date || (d === n.date && toMin(endOf(t)) <= n.min);
     const cur = form.start.value || f.start;
     const wk = state.me.role === 'admin' ? { used: 0, rotation_blocked: [] } : await api(`/api/gym/week?date=${d}`).catch(() => ({ used: 0, rotation_blocked: [] }));
@@ -738,8 +739,8 @@ async function gymModal({ date, start }) {
     form.start.innerHTML = hours.map((t) => `<option value="${t}" ${past(t) || full(t) || rot(t) ? 'disabled' : ''} ${t === cur ? 'selected' : ''}>${t} – ${endOf(t)}${past(t) ? '' : rot(t) ? '  (rotazione: già tua la settimana vicina)' : full(t) ? '  (completa)' : taken(t).length ? '  (1 posto libero)' : ''}</option>`).join('');
     if (form.start.selectedOptions[0]?.disabled) { const first = hours.find((t) => !past(t) && !full(t) && !rot(t)); if (first) form.start.value = first; }
     const t = form.start.value;
-    const busyG = (g) => cfg.gym_rule === 'uno_per_sesso' ? taken(t, g).length > 0 : cfg.gym_rule === 'stesso_sesso' ? taken(t).some((x) => x.gender !== g) || taken(t).length >= 2 : taken(t).length >= gym.capacity;
-    $('#gp', m.el).innerHTML = ['M', 'F'].map((g) => `<label class="gender-opt ${gender === g ? 'checked' : ''} ${busyG(g) ? 'busy' : ''}"><input type="radio" name="gender" value="${g}" ${gender === g ? 'checked' : ''} ${busyG(g) ? 'disabled' : ''}><span class="g-ico">${g === 'M' ? '🙋‍♂️' : '🙋‍♀️'}</span><b>${GENDER[g]}</b><small class="${busyG(g) ? 'ko' : 'ok'}">${busyG(g) ? 'Posto occupato' : '● Posto libero'}</small></label>`).join('');
+    const busyG = (g) => cfg.gym_rule === 'uno_per_sesso' ? taken(t).length >= 2 || (taken(t, g).length > 0 && !(sameDay && taken(t).length === 1)) : cfg.gym_rule === 'stesso_sesso' ? taken(t).some((x) => x.gender !== g) || taken(t).length >= 2 : taken(t).length >= gym.capacity;
+    $('#gp', m.el).innerHTML = ['M', 'F'].map((g) => `<label class="gender-opt ${gender === g ? 'checked' : ''} ${busyG(g) ? 'busy' : ''}"><input type="radio" name="gender" value="${g}" ${gender === g ? 'checked' : ''} ${busyG(g) ? 'disabled' : ''}><span class="g-ico">${g === 'M' ? '🙋‍♂️' : '🙋‍♀️'}</span><b>${GENDER[g]}</b><small class="${busyG(g) ? 'ko' : 'ok'}">${busyG(g) ? 'Posto occupato' : sameDay && taken(t, g).length ? '● Libero oggi' : '● Posto libero'}</small></label>`).join('');
     $$('#gp input', m.el).forEach((i) => i.onchange = () => { gender = i.value; refresh(); });
     $('#g-err', m.el).textContent = !inBookableMonth(d) ? openDayMsg(d.slice(0, 7)) : isClosed(d) ? `La palestra è prenotabile dal lunedì al ${satOpen() ? 'sabato' : 'venerdì'}, esclusi i giorni di chiusura.` : '';
     const lim = cfg.gym_weekly_hours;
@@ -763,6 +764,14 @@ async function gymModal({ date, start }) {
       if (location.hash === '#mie') renderMine(); else { state.date = form.date.value; refreshCal(); }
     } catch (x) { $('#g-err', m.el).textContent = x.message; btn.disabled = false; }
   };
+}
+
+// metà della colonna palestra: uomo a sinistra, donna a destra; se oggi due persone dello stesso sesso
+// condividono la fascia, la seconda prende la metà rimasta libera
+function gymLane(b, list) {
+  const g = b.gender === 'F' ? 'F' : 'M';
+  const same = list.filter((x) => x.room_id === b.room_id && x.start < b.end && x.end > b.start && (x.gender === 'F' ? 'F' : 'M') === g).sort((x, y) => x.id - y.id);
+  return same.length > 1 && same[1].id === b.id ? (g === 'F' ? 'M' : 'F') : g;
 }
 
 init();

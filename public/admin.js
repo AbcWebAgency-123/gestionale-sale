@@ -468,6 +468,7 @@ async function impostazioni() {
         <label class="field"><span>Durata impulso (secondi)</span><input type="number" min="0" max="30" name="door_pulse_seconds" value="${esc(s.door_pulse_seconds)}"><small>Dopo quanto il relè torna a riposo. 0 se la Shelly ha già lo spegnimento automatico.</small></label></div>
         ${chk('door_counts_as_checkin', 'Aprire la porta conferma la presenza', 'Chi apre la porta non deve fare il check-in sul tablet e non rischia la penale per mancato utilizzo.')}
         <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+        ${chk('gym_same_day_fill', 'Palestra: posto libero nel giorno stesso', 'Se in una fascia di oggi c\'è una sola persona (es. un uomo) e il posto dell\'altro sesso è libero, può prenotarlo anche una seconda persona dello stesso sesso. Vale solo per le prenotazioni del giorno stesso.')}
         ${chk('gym_rotation', 'Rotazione degli orari in palestra', 'Una persona non può prenotare lo stesso giorno alla stessa ora in due settimane consecutive, così tutti possono usare ogni fascia.')}
         <label class="field"><span>Fasce orarie della palestra</span><textarea name="gym_slots" rows="4" style="font-family:ui-monospace,monospace;font-size:13px">${esc((s.gym_slots || '').split(',').join(', '))}</textarea><small>Una fascia per voce, separate da virgola, nel formato 06:30-07:15. Valgono per tutti i giorni di apertura della palestra.</small></label>
         <label class="field"><span>Ingressi in palestra a settimana per persona</span><input type="number" min="0" step="1" name="gym_weekly_hours" value="${esc(s.gym_weekly_hours)}"><small>Numero massimo di fasce prenotabili da lunedì a domenica. 0 = nessun limite.</small></label>
@@ -487,7 +488,7 @@ async function impostazioni() {
   $('#f').onsubmit = async (e) => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(e.target));
-    for (const k of ['checkin_required', 'show_titles_to_others', 'display_show_title', 'display_show_company', 'penalties_enabled', 'reminders_enabled', 'registration_enabled', 'registration_approval', 'gym_saturday', 'current_month_only', 'gym_rotation', 'door_counts_as_checkin']) d[k] = d[k] ? '1' : '0';
+    for (const k of ['checkin_required', 'show_titles_to_others', 'display_show_title', 'display_show_company', 'penalties_enabled', 'reminders_enabled', 'registration_enabled', 'registration_approval', 'gym_saturday', 'current_month_only', 'gym_rotation', 'gym_same_day_fill', 'door_counts_as_checkin']) d[k] = d[k] ? '1' : '0';
     try { await api('/api/admin/settings', { method: 'PUT', body: d }); CFG = await api('/api/config'); toast('Impostazioni salvate'); }
     catch (err) { toast(err.message, 'err'); }
   };

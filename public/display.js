@@ -132,6 +132,13 @@ function roomInfo(room) {
     ${room.note ? `<div class="wk-note">ℹ️ ${esc(room.note)}</div>` : ''}
   </div>`;
 }
+// palestra: uomo a sinistra, donna a destra; se due persone dello stesso sesso condividono la fascia
+// (consentito nel giorno stesso), la seconda va nella metà libera
+function gymLaneOf(b, list) {
+  var g = b.gender === 'F' ? 'F' : 'M';
+  var same = list.filter(function (x) { return x.start < b.end && x.end > b.start && (x.gender === 'F' ? 'F' : 'M') === g; }).sort(function (x, y) { return x.id - y.id; });
+  return same.length > 1 && same[1].id === b.id ? (g === 'F' ? 'M' : 'F') : g;
+}
 function weekScreen({ cls, word, sub, meeting, actions }) {
   const n = clockNow(); const room = st.room; const gym = room.kind === 'palestra';
   const w = st.week || { days: [], bookings: [] };
@@ -145,7 +152,7 @@ function weekScreen({ cls, word, sub, meeting, actions }) {
     const list = w.bookings.filter((b) => b.date === d.date);
     const blocks = d.closed ? `<div class="wk-closed"><span>${esc(d.closed)}</span></div>` : list.map((b) => {
       const ended = past || (isToday && toMin(b.end) <= n.min); const now = isToday && toMin(b.start) <= n.min && n.min < toMin(b.end);
-      const lane = gym ? (b.gender === 'F' ? 'lane-r' : 'lane-l') : '';
+      const lane = gym ? (gymLaneOf(b, list) === 'F' ? 'lane-r' : 'lane-l') : '';
       const short = toMin(b.end) - toMin(b.start) <= 60 ? 'short' : '';
       return `<div class="wk-b ${lane} ${short} ${ended ? 'past' : ''} ${now ? 'now' : ''}" style="top:${pos(b.start)}%;height:${pos(b.end) - pos(b.start)}%">
         ${gym ? `<span class="g1">${G2[b.gender] || ''}</span>` : `<b>${b.start}–${b.end}</b><span>${esc(b.company || b.title)}</span>`}${!gym && b.company && b.title && b.title !== 'Riservata' ? `<em>${esc(b.title)}</em>` : ''}</div>`;
