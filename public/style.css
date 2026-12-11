@@ -644,3 +644,10 @@ body.center-page { min-height: 100vh; display: flex; flex-direction: column; bac
   .live-head h3 { white-space: nowrap; }
   .live-summary { width: 100%; }
 }
+
+/* occhio per vedere la password */
+.pw-wrap { position: relative; display: block; width: 100%; }
+.pw-wrap input { width: 100%; padding-right: 46px !important; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px; border: 0; background: transparent; color: #6b7b79; display: grid; place-items: center; border-radius: 8px; cursor: pointer; padding: 0; }
+.pw-eye:hover { color: var(--primary-600, #074b49); background: rgba(10, 97, 95, .08); }
+.pw-eye:focus-visible { outline: 2px solid var(--primary, #0a615f); outline-offset: 1px; }
