@@ -137,6 +137,8 @@ addColumn('rooms', 'shelly_channel', 'INTEGER NOT NULL DEFAULT 0');
 addColumn('bookings', 'door_opened_at', 'TEXT');
 addColumn('bookings', 'gender', 'TEXT');
 addColumn('bookings', 'reminder_sent_at', 'TEXT');
+addColumn('bookings', 'checkin_token', 'TEXT');
+addColumn('bookings', 'checkin_mail_at', 'TEXT');
 addColumn('bookings', 'cancelled_at', 'TEXT');
 db.exec('CREATE INDEX IF NOT EXISTS idx_users_verify ON users(verify_token); CREATE INDEX IF NOT EXISTS idx_users_reset ON users(reset_token);');
 
@@ -1576,6 +1578,68 @@ function sendReminders() {
   }
 }
 setInterval(sendReminders, 60 * 1000);
+
+// ---------------------------------------------------------------- conferma di presenza via email / app
+// La conferma si può dare da CHECKIN_BEFORE minuti prima dell'inizio fino al termine di tolleranza
+// (dopo, la prenotazione viene liberata da autoRelease). Il link arriva per email all'apertura della finestra.
+const CHECKIN_BEFORE = 15;
+function checkinState(b, s = S()) {
+  const n = now();
+  if (b.status !== 'confermata') return 'non_attiva';
+  if (b.checked_in_at) return 'confermata';
+  if (b.date < n.date) return 'scaduta';
+  if (b.date > n.date || n.min < toMin(b.start) - CHECKIN_BEFORE) return 'presto';
+  if (n.min >= toMin(b.start) + s.grace || n.min >= toMin(b.end)) return 'scaduta';
+  return 'aperta';
+}
+function doCheckin(b, who, how) {
+  db.prepare('UPDATE bookings SET checked_in_at=COALESCE(checked_in_at, CURRENT_TIMESTAMP) WHERE id=?').run(b.id);
+  audit(who, how, { booking: b.id });
+  broadcast();
+}
+function sendCheckinMails() {
+  const s = S();
+  if (!s.checkin) return;
+  const n = now();
+  const rows = db.prepare(`SELECT b.*, u.email, u.name user_name, u.first_name, r.name room_name, r.kind FROM bookings b JOIN users u ON u.id=b.user_id JOIN rooms r ON r.id=b.room_id
+    WHERE b.status='confermata' AND b.checked_in_at IS NULL AND b.checkin_mail_at IS NULL AND b.date=?`).all(n.date);
+  for (const b of rows) {
+    if (checkinState(b, s) !== 'aperta') continue;
+    const token = crypto.randomBytes(18).toString('base64url');
+    db.prepare('UPDATE bookings SET checkin_token=?, checkin_mail_at=CURRENT_TIMESTAMP WHERE id=?').run(token, b.id);
+    sendMail(b.email, 'checkinRequest', { name: b.first_name || b.user_name, room: b.room_name, title: b.title, date: b.date, start: b.start, end: b.end,
+      gym: b.kind === 'palestra', penalty: penaltyCfg().on, deadline: toHHMM(Math.min(toMin(b.start) + s.grace, toMin(b.end))), link: `/presenza?b=${b.id}&t=${token}` });
+  }
+}
+setInterval(sendCheckinMails, 60 * 1000);
+setTimeout(sendCheckinMails, 8000);
+const checkinByToken = (id, t) => {
+  const b = db.prepare(`SELECT b.*, r.name room_name, r.kind FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE b.id=?`).get(+id);
+  need(b && t && b.checkin_token && crypto.timingSafeEqual(Buffer.from(String(t).padEnd(64).slice(0, 64)), Buffer.from(b.checkin_token.padEnd(64).slice(0, 64))), 404, 'Link non valido o scaduto');
+  return b;
+};
+const checkinInfo = (b) => { const s = S(); return { room: b.room_name, gym: b.kind === 'palestra', title: b.kind === 'palestra' ? '' : b.title, date: b.date, start: b.start, end: b.end,
+  state: checkinState(b, s), from: toHHMM(toMin(b.start) - CHECKIN_BEFORE), until: toHHMM(Math.min(toMin(b.start) + s.grace, toMin(b.end))) }; };
+// pagina aperta dal link nell'email: prima mostra la prenotazione, la conferma avviene solo premendo il pulsante
+// (così i programmi di posta che "aprono" i link in anticipo non confermano al posto dell'utente)
+route('GET', '/api/presenza/:id', (req, res, ctx) => send(res, 200, checkinInfo(checkinByToken(ctx.params.id, ctx.query.get('t')))), { public: true });
+route('POST', '/api/presenza/:id', (req, res, ctx) => {
+  const b = checkinByToken(ctx.params.id, ctx.body.t);
+  const st = checkinState(b);
+  need(st === 'aperta' || st === 'confermata', 400, st === 'presto' ? `Puoi confermare dalle ${checkinInfo(b).from}` : 'Il tempo per confermare la presenza è scaduto');
+  if (st === 'aperta') doCheckin(b, b.user_id, 'checkin_email');
+  send(res, 200, { ok: true });
+}, { public: true });
+// conferma dall'app (chi ha prenotato)
+route('POST', '/api/bookings/:id/checkin', (req, res, ctx) => {
+  const b = db.prepare('SELECT * FROM bookings WHERE id=?').get(+ctx.params.id);
+  need(b, 404, 'Prenotazione non trovata');
+  need(b.user_id === ctx.user.id || ctx.user.role === 'admin', 403, 'Solo chi ha prenotato può confermare la presenza');
+  const st = checkinState(b);
+  need(st === 'aperta' || st === 'confermata', 400, st === 'presto' ? `Puoi confermare la presenza da ${CHECKIN_BEFORE} minuti prima dell'inizio` : 'Il tempo per confermare la presenza è scaduto');
+  if (st === 'aperta') doCheckin(b, ctx.user.id, 'checkin_app');
+  send(res, 200, { ok: true });
+});
 setTimeout(sendReminders, 5000);
 
 // ---------------------------------------------------------------- amministrazione: funzioni aggiuntive
@@ -1660,6 +1724,7 @@ function serveStatic(req, res, pathname) {
   if (pathname === '/') pathname = '/index.html';
   if (pathname === '/display') pathname = '/display.html';
   if (pathname === '/tv') pathname = '/tv.html';
+  if (pathname === '/presenza') pathname = '/presenza.html';
   if (pathname === '/admin') pathname = '/admin.html';
   if (pathname === '/registrazione') pathname = '/registrazione.html';
   const file = path.normalize(path.join(PUBLIC_DIR, pathname));

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="icon" type="image/png" href="brand/favicon.png">
+  <meta name="theme-color" content="#0a615f">
+  <title>Conferma presenza — CARDO Centro Uffici</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .pres-rows { margin: 18px 0 22px; display: grid; gap: 8px; text-align: left; background: #f5f2ec; border-radius: 14px; padding: 16px 18px; }
+    .pres-rows div { display: flex; justify-content: space-between; gap: 14px; font-size: 15px; }
+    .pres-rows span { color: #6b7b79; }
+    .pres-btn { width: 100%; height: 54px; font-size: 17px; }
+  </style>
+</head>
+<body class="center-page">
+  <header class="simple-head"><img src="brand/logo-bianco.png" alt="CARDO Centro Uffici"></header>
+  <main class="center-main">
+    <div class="card card-pad confirm-card" id="box">
+      <div class="big-icon">⏳</div>
+      <h2>Un attimo…</h2>
+    </div>
+  </main>
+  <script src="common.js"></script>
+  <script>
+    const q = new URLSearchParams(location.search);
+    const id = q.get('b'); const t = q.get('t');
+    const box = $('#box');
+    const dateLong = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+    const rows = (b) => `<div class="pres-rows">
+      <div><span>${b.gym ? 'Palestra' : 'Sala'}</span><b>${esc(b.room)}</b></div>
+      ${b.title ? `<div><span>Riunione</span><b>${esc(b.title)}</b></div>` : ''}
+      <div><span>Data</span><b>${esc(dateLong(b.date))}</b></div>
+      <div><span>Orario</span><b>${esc(b.start)} – ${esc(b.end)}</b></div></div>`;
+    const done = (b) => { box.innerHTML = `<div class="big-icon">✅</div><h2>Presenza confermata</h2>${b ? rows(b) : ''}<p class="muted">Grazie! ${b && b.gym ? 'Buon allenamento.' : 'Buon lavoro.'}</p><a class="btn btn-ghost" href="/#mie">Le mie prenotazioni</a>`; };
+    const fail = (title, msg, b) => { box.innerHTML = `<div class="big-icon">⚠️</div><h2>${esc(title)}</h2>${b ? rows(b) : ''}<p class="muted">${msg}</p><a class="btn btn-ghost" href="/#mie">Le mie prenotazioni</a>`; };
+    async function load() {
+      if (!id || !t) return fail('Link non valido', 'Apri il link direttamente dall\'email che hai ricevuto.');
+      let b;
+      try { b = await api(`/api/presenza/${encodeURIComponent(id)}?t=${encodeURIComponent(t)}`); }
+      catch (e) { return fail('Link non valido', esc(e.message || 'Il link non è valido o è scaduto.')); }
+      if (b.state === 'confermata') return done(b);
+      if (b.state === 'presto') return fail('È ancora presto', `Puoi confermare dalle <b>${esc(b.from)}</b>. Riapri questo link più tardi.`, b);
+      if (b.state !== 'aperta') return fail('Tempo scaduto', b.state === 'non_attiva' ? 'Questa prenotazione non è più attiva.' : `Il tempo per confermare la presenza è terminato alle ${esc(b.until)}.`, b);
+      box.innerHTML = `<div class="big-icon">👋</div><h2>Sei arrivato?</h2>${rows(b)}
+        <button class="btn btn-accent pres-btn" id="ok">✓ Confermo la presenza</button>
+        <p class="muted small" style="margin-top:14px">Conferma entro le <b>${esc(b.until)}</b>, altrimenti ${b.gym ? 'la palestra' : 'la sala'} torna libera per gli altri.</p>
+        <div class="form-error" id="err"></div>`;
+      $('#ok').onclick = async (e) => {
+        e.currentTarget.disabled = true;
+        try { await api(`/api/presenza/${encodeURIComponent(id)}`, { method: 'POST', body: { t } }); done(b); }
+        catch (x) { $('#err').textContent = x.message; e.currentTarget.disabled = false; }
+      };
+    }
+    load();
+  </script>
+</body>
+</html>

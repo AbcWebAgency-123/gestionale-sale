@@ -63,12 +63,36 @@ async function openDoor(b, btn) {
   } catch (e) { toast(e.message, 'err'); if (btn) { btn.disabled = false; btn.innerHTML = label; } }
 }
 let doorTimer = null;
+// finestra per confermare la presenza: da 15 minuti prima dell'inizio fino alla scadenza della tolleranza
+function checkinWindow(b) {
+  if (!state.cfg.checkin_required || b.status !== 'confermata' || b.checked_in) return null;
+  const n = nowLocal(); if (b.date !== n.date) return null;
+  const from = toMin(b.start) - 15; const until = Math.min(toMin(b.start) + (state.cfg.checkin_grace_minutes || 15), toMin(b.end));
+  if (n.min >= until) return null;
+  return { open: n.min >= from, from: toHHMM(from), until: toHHMM(until) };
+}
+async function confirmPresence(b, btn) {
+  if (btn) btn.disabled = true;
+  try { await api(`/api/bookings/${b.id}/checkin`, { method: 'POST', body: {} }); toast('Presenza confermata. Buon lavoro!'); b.checked_in = true; }
+  catch (x) { toast(x.message, 'error'); if (btn) btn.disabled = false; return; }
+  if (location.hash === '#mie') renderMine(); else renderDoorBanner();
+}
 async function renderDoorBanner() {
   const el = $('#door-banner'); if (!el) return;
-  if (!state.cfg.doors || !state.cfg.doors.on || state.me.role === 'admin' && !state.cfg.rooms.some((r) => r.has_door)) { el.innerHTML = ''; return; }
   let list = [];
   try { list = (await api('/api/bookings/mine?scope=mine&past=0')).bookings; } catch { return; }
   const n = nowLocal();
+  // conferma di presenza: ha la precedenza quando la finestra è aperta
+  const ck = list.filter((x) => { const w = checkinWindow(x); return w && w.open; }).sort((a, b) => a.start.localeCompare(b.start))[0];
+  if (ck) {
+    const w = checkinWindow(ck); const rm = state.cfg.rooms.find((r) => r.id === ck.room_id);
+    el.innerHTML = `<div class="door-banner ready"><div class="door-ic">👋</div>
+      <div class="door-txt"><b>${esc(rm ? rm.name : '')} · ${ck.start}–${ck.end}</b><span>Conferma la presenza entro le ${w.until}, altrimenti la prenotazione viene liberata.</span></div>
+      <button class="btn btn-accent" id="ck-btn">✓ Confermo presenza</button></div>`;
+    $('#ck-btn').onclick = (e) => confirmPresence(ck, e.currentTarget);
+    return;
+  }
+  if (!state.cfg.doors || !state.cfg.doors.on || state.me.role === 'admin' && !state.cfg.rooms.some((r) => r.has_door)) { el.innerHTML = ''; return; }
   const today = list.filter((b) => doorWindow(b)).sort((a, b) => a.start.localeCompare(b.start));
   // mostra la prenotazione in corso o la prossima di oggi entro 60 minuti
   const b = today.find((x) => doorWindow(x).open) || today.find((x) => toMin(x.start) - n.min <= 60);
@@ -612,6 +636,7 @@ async function renderMine() {
             <div class="bk-time">${b.start} – ${b.end}<small>${esc(r.name)}</small></div>
             <div class="bk-main"><b>${esc(b.title)}${b.gender && isGym(r) ? ' · ' + GENDER[b.gender] : ''} ${statusTag(b)}</b><small>${[b.attendees && !isGym(r) ? b.attendees + ' partecipanti' : '', mineState.scope === 'company' ? 'Prenotata da ' + esc(b.user_name || '') : esc(b.notes || '')].filter(Boolean).join(' · ')}</small></div>
             <div class="bk-actions">
+              ${checkinWindow(b) ? `<button class="btn ${checkinWindow(b).open ? 'btn-accent' : 'btn-ghost'} btn-sm" data-ck="${b.id}" ${checkinWindow(b).open ? '' : 'disabled'} title="${checkinWindow(b).open ? 'Conferma entro le ' + checkinWindow(b).until : 'Disponibile dalle ' + checkinWindow(b).from}">✓ Confermo presenza</button>` : b.checked_in && b.status === 'confermata' && b.date === nowLocal().date ? '<span class="tag ok" style="align-self:center">✓ Presenza confermata</span>' : ''}
               ${doorWindow(b) ? `<button class="btn ${doorWindow(b).open ? 'btn-accent' : 'btn-ghost'} btn-sm" data-door="${b.id}" title="${doorWindow(b).open ? 'Apri la porta della sala' : 'Disponibile dalle ' + doorWindow(b).from}">🔓 Apri porta</button>` : ''}
               ${b.status === 'confermata' ? `<a class="btn btn-ghost btn-sm" href="/api/bookings/${b.id}/ics" title="Aggiungi al tuo calendario (Outlook, Google, Apple)">${ICON.cal} Calendario</a>` : ''}
               ${b.can_edit && !ended && b.status === 'confermata' ? `${isGym(r) ? '' : `<button class="btn btn-ghost btn-sm" data-edit="${b.id}">${ICON.edit} Modifica</button>`}<button class="btn btn-danger-ghost btn-sm" data-del="${b.id}" title="Annulla">${ICON.trash}</button>` : ''}
@@ -633,13 +658,14 @@ async function renderMine() {
           <li>Blocchi da ${state.cfg.slot_minutes} minuti, massimo ${String(state.cfg.max_hours_per_booking).replace('.', ',')} ore per prenotazione.</li>
           ${state.cfg.current_month_only ? `<li>Si prenota nel <b>mese in corso</b>${state.cfg.next_month_open_day ? `; dal giorno <b>${state.cfg.next_month_open_day}</b> si apre anche il mese successivo` : ''}.</li>` : `<li>Prenotazione fino a ${state.cfg.max_advance_days} giorni in anticipo.</li>`}
           ${q && q.limit != null ? `<li>Ogni azienda ha <b>${fmtHours(q.limit)} di sala al mese</b>; superata la soglia non si può più prenotare fino al mese successivo.</li>` : ''}
-          ${state.cfg.checkin_required ? `<li>Conferma la presenza sul tablet della sala entro <b>${state.cfg.checkin_grace_minutes} minuti</b> dall'inizio, altrimenti la sala viene liberata.</li>` : ''}
+          ${state.cfg.checkin_required ? `<li>Conferma la presenza entro <b>${state.cfg.checkin_grace_minutes} minuti</b> dall'inizio, dall'email che ricevi poco prima o qui con il pulsante «Confermo presenza». Altrimenti la sala viene liberata.</li>` : ''}
           ${state.cfg.doors && state.cfg.doors.on && state.cfg.rooms.some((r) => r.has_door) ? `<li>Apri la porta della sala con il pulsante <b>🔓 Apri porta</b> da ${state.cfg.doors.before} minuti prima dell'inizio: lo può fare solo chi ha prenotato.</li>` : ''}
           <li>Riceverai un'<b>email di promemoria</b> 24 ore prima.</li>
           ${state.cfg.penalties && state.cfg.penalties.on ? `<li>Annulla con almeno <b>${state.cfg.penalties.notice} ore</b> di preavviso: in caso di mancato utilizzo o annullamento tardivo è prevista una <b>penale di ${euro(state.cfg.penalties.amount)}</b>.</li>` : '<li>Se non ti serve più, <b>annulla</b> la prenotazione: libererai la sala per gli altri.</li>'}</ul></div>
       </aside>
     </div>`;
   $$('[data-door]').forEach((x) => (x.onclick = () => openDoor(data.bookings.find((b) => b.id === +x.dataset.door), x)));
+  $$('[data-ck]').forEach((x) => (x.onclick = () => confirmPresence(data.bookings.find((b) => b.id === +x.dataset.ck), x)));
   $$('#seg-scope button').forEach((b) => b.onclick = () => { mineState.scope = b.dataset.v; renderMine(); });
   $$('#seg-time button').forEach((b) => b.onclick = () => { mineState.past = b.dataset.v === '1'; renderMine(); });
   $('#mine-new').onclick = () => bookingModal({ date: firstBookableDay() });
@@ -721,7 +747,7 @@ async function gymModal({ date, start }) {
       <div class="field" style="margin-bottom:6px"><span>Accesso</span></div>
       <div class="gender-pick" id="gp"></div>
       <div class="summary-pill" id="g-week"></div>
-      <p class="muted small" style="margin:0">${{ uno_per_sesso: 'In ogni fascia possono allenarsi al massimo un uomo e una donna.' + (cfg.gym_same_day_fill ? ' Nel giorno stesso, se il posto dell\'altro sesso è ancora libero, può prenotarlo chiunque.' : ''), stesso_sesso: 'In ogni fascia massimo 2 persone dello stesso sesso.', misto: `In ogni fascia massimo ${gym.capacity} persone.` }[cfg.gym_rule] || ''} Ricordati di confermare la presenza sul tablet all'ingresso.</p>
+      <p class="muted small" style="margin:0">${{ uno_per_sesso: 'In ogni fascia possono allenarsi al massimo un uomo e una donna.' + (cfg.gym_same_day_fill ? ' Nel giorno stesso, se il posto dell\'altro sesso è ancora libero, può prenotarlo chiunque.' : ''), stesso_sesso: 'In ogni fascia massimo 2 persone dello stesso sesso.', misto: `In ogni fascia massimo ${gym.capacity} persone.` }[cfg.gym_rule] || ''} Poco prima dell'inizio riceverai un'email per confermare la presenza.</p>
       <div class="form-error" id="g-err"></div>
     </form>
     <div class="modal-foot"><button class="btn btn-ghost" data-close>Chiudi</button><button class="btn btn-accent" form="gf" id="g-save">Prenota</button></div>`);

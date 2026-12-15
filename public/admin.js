@@ -373,8 +373,8 @@ async function sale() {
     b.disabled = false; b.textContent = t;
   }));
   $$('[data-rm]').forEach((b) => (b.onclick = () => { const r = rooms.find((x) => x.id === +b.dataset.rm);
-    hardDelete(`/api/admin/rooms/${r.id}`, 'Eliminare la sala?', `<b>${esc(r.name)}</b><br><br>Verranno eliminate anche <b>tutte le sue prenotazioni</b>, passate e future, e il tablet della sala smetterà di funzionare. Per fermarla solo temporaneamente usa Modifica → togli “Sala prenotabile”.`, async () => { CFG = await api('/api/config'); sale(); }, 'Sala eliminata'); }));
-  $$('[data-token]').forEach((b) => (b.onclick = async () => { if (!await confirmBox('Rigenerare il link?', 'Il tablet attuale di questa sala smetterà di funzionare finché non imposti il nuovo link.', { okText: 'Rigenera' })) return; await api(`/api/admin/rooms/${b.dataset.token}/token`, { method: 'POST', body: {} }); toast('Nuovo link generato'); sale(); }));
+    hardDelete(`/api/admin/rooms/${r.id}`, 'Eliminare la sala?', `<b>${esc(r.name)}</b><br><br>Verranno eliminate anche <b>tutte le sue prenotazioni</b>, passate e future, e il televisore della sala smetterà di funzionare. Per fermarla solo temporaneamente usa Modifica → togli “Sala prenotabile”.`, async () => { CFG = await api('/api/config'); sale(); }, 'Sala eliminata'); }));
+  $$('[data-token]').forEach((b) => (b.onclick = async () => { if (!await confirmBox('Rigenerare il link?', 'Il televisore attuale di questa sala smetterà di funzionare finché non lo colleghi di nuovo.', { okText: 'Rigenera' })) return; await api(`/api/admin/rooms/${b.dataset.token}/token`, { method: 'POST', body: {} }); toast('Nuovo link generato'); sale(); }));
   $('#lobby-regen').onclick = async () => { if (!await confirmBox('Rigenerare il link dell\'atrio?', 'Lo schermo attuale smetterà di funzionare finché non imposti il nuovo link.', { okText: 'Rigenera' })) return; await api('/api/admin/lobby-token', { method: 'POST', body: {} }); toast('Nuovo link generato'); sale(); };
   $('#add').onclick = () => roomModal({ active: 1, capacity: 8, color: '#0891b2', sort_order: rooms.length });
 }
@@ -449,7 +449,7 @@ async function impostazioni() {
         <label class="field"><span>Monte ore mensile predefinito per azienda</span><input type="number" step="0.5" min="0" name="default_monthly_quota_hours" value="${esc(s.default_monthly_quota_hours)}" placeholder="Vuoto = illimitato"><small>Ore di sala riunioni al mese; superata la soglia l'azienda non può più prenotare. Si può personalizzare per singola azienda. La palestra non conta.</small></label>
       </div></div>
       <div class="card"><div class="card-head"><h3>Penali e promemoria</h3></div><div class="card-pad">
-        ${chk('penalties_enabled', 'Applica le penali', 'Per chi non si presenta (nessuna conferma al tablet) o annulla senza il preavviso richiesto.')}
+        ${chk('penalties_enabled', 'Applica le penali', 'Per chi non conferma la presenza (via email o dall\'app) o annulla senza il preavviso richiesto.')}
         <div class="row"><label class="field"><span>Importo penale (€)</span><input type="number" step="0.5" min="0" name="penalty_amount" value="${esc(s.penalty_amount)}"></label>
         <label class="field"><span>Preavviso minimo (ore)</span><input type="number" min="0" max="168" name="cancel_notice_hours" value="${esc(s.cancel_notice_hours)}"></label></div>
         ${chk('reminders_enabled', 'Invia il promemoria 24 ore prima', "Email automatica a chi ha prenotato, con il link per annullare.")}
@@ -466,7 +466,7 @@ async function impostazioni() {
         <p class="muted small" style="margin:4px 0 10px">${CFG.doors && CFG.doors.on ? '✅ Collegamento al cloud Shelly configurato.' : '⚠️ Non ancora attivo: servono le variabili SHELLY_SERVER e SHELLY_AUTH_KEY su Railway.'} Solo chi ha prenotato può aprire la porta della propria sala.</p>
         <div class="row"><label class="field"><span>Minuti prima dell'inizio</span><input type="number" min="0" max="60" name="door_open_minutes_before" value="${esc(s.door_open_minutes_before)}"><small>Da quando si può aprire. Fino alla fine della prenotazione.</small></label>
         <label class="field"><span>Durata impulso (secondi)</span><input type="number" min="0" max="30" name="door_pulse_seconds" value="${esc(s.door_pulse_seconds)}"><small>Dopo quanto il relè torna a riposo. 0 se la Shelly ha già lo spegnimento automatico.</small></label></div>
-        ${chk('door_counts_as_checkin', 'Aprire la porta conferma la presenza', 'Chi apre la porta non deve fare il check-in sul tablet e non rischia la penale per mancato utilizzo.')}
+        ${chk('door_counts_as_checkin', 'Aprire la porta conferma la presenza', 'Chi apre la porta dall\'app ha già confermato la presenza e non rischia la penale per mancato utilizzo.')}
         <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
         ${chk('gym_same_day_fill', 'Palestra: posto libero nel giorno stesso', 'Se in una fascia di oggi c\'è una sola persona (es. un uomo) e il posto dell\'altro sesso è libero, può prenotarlo anche una seconda persona dello stesso sesso. Vale solo per le prenotazioni del giorno stesso.')}
         ${chk('gym_rotation', 'Rotazione degli orari in palestra', 'Una persona non può prenotare lo stesso giorno alla stessa ora in due settimane consecutive, così tutti possono usare ogni fascia.')}
@@ -475,12 +475,12 @@ async function impostazioni() {
         <label class="field"><span>Regola di accesso alla palestra</span><select name="gym_rule">${[['uno_per_sesso', 'Massimo 1 uomo + 1 donna per ora'], ['stesso_sesso', 'Massimo 2 persone dello stesso sesso per ora'], ['misto', 'Fino alla capienza, senza distinzione']].map(([v, l]) => `<option value="${v}" ${s.gym_rule === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
       </div></div>
       <div class="card"><div class="card-head"><h3>Check-in al display</h3></div><div class="card-pad">
-        ${chk('checkin_required', 'Richiedi conferma di presenza', 'Chi ha prenotato deve toccare “Conferma presenza” sul tablet della sala. Se nessuno lo fa, la sala torna libera e si applica la penale per mancato utilizzo.')}
+        ${chk('checkin_required', 'Richiedi conferma di presenza', '15 minuti prima dell\'inizio chi ha prenotato riceve un\'email con il pulsante «Confermo la presenza» (può confermare anche dall\'app). Se non conferma entro la tolleranza, la sala torna libera e si applica la penale per mancato utilizzo.')}
         <label class="field"><span>Tempo massimo per il check-in (minuti dall'inizio)</span><input type="number" min="5" max="60" name="checkin_grace_minutes" value="${s.checkin_grace_minutes}"></label>
       </div></div>
       <div class="card"><div class="card-head"><h3>Privacy</h3></div><div class="card-pad">
         ${chk('show_titles_to_others', 'Mostra il titolo delle riunioni alle altre aziende', 'Se disattivato, le altre aziende vedono solo “Riservata” e il nome dell\'azienda.')}
-        ${chk('display_show_title', 'Mostra il titolo sui display', 'Il titolo della riunione compare sul tablet fuori dalla sala.')}
+        ${chk('display_show_title', 'Mostra il titolo sui display', 'Il titolo della riunione compare sul televisore fuori dalla sala.')}
         ${chk('display_show_company', 'Mostra il nome dell\'azienda sui display', 'Utile per chi cerca la propria riunione nei corridoi.')}
       </div></div>
     </div>
@@ -555,7 +555,7 @@ async function penali(filter = 'da_addebitare') {
     hardDelete(`/api/admin/penalties/${p.id}`, 'Eliminare la penale?', `${esc(p.company_name || '')} · ${eur(p.amount)}<br><br>Sparisce anche dallo storico e dall'esportazione CSV. Per non addebitarla mantenendo traccia usa “Annulla”.`, () => penali(filter), 'Penale eliminata'); }));
   $$('[data-st]').forEach((b) => (b.onclick = async () => {
     let note = '';
-    if (b.dataset.st === 'annullata') { const r = await confirmBox('Annullare la penale?', 'La penale non verrà addebitata.', { okText: 'Annulla penale', extra: '<label class="field" style="margin-top:12px"><span>Motivo (facoltativo)</span><input name="note" placeholder="Es. tablet guasto, riunione spostata dall\'amministrazione"></label>' }); if (!r) return; note = r.note || ''; }
+    if (b.dataset.st === 'annullata') { const r = await confirmBox('Annullare la penale?', 'La penale non verrà addebitata.', { okText: 'Annulla penale', extra: '<label class="field" style="margin-top:12px"><span>Motivo (facoltativo)</span><input name="note" placeholder="Es. email non ricevuta, riunione spostata dall\'amministrazione"></label>' }); if (!r) return; note = r.note || ''; }
     await api(`/api/admin/penalties/${b.dataset.id}`, { method: 'PUT', body: { status: b.dataset.st, note } }); toast('Penale aggiornata'); penali(filter); updateBadges();
   }));
 }
