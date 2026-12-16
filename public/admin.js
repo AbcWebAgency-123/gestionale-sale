@@ -436,7 +436,8 @@ async function impostazioni() {
       <div class="card"><div class="card-head"><h3>Generale e orari</h3></div><div class="card-pad">
         <label class="field"><span>Nome dello stabile</span><input name="building_name" value="${esc(s.building_name)}"></label>
         <div class="row"><label class="field"><span>Apertura sale</span><input type="time" name="open_time" value="${s.open_time}" step="900"></label><label class="field"><span>Chiusura sale</span><input type="time" name="close_time" value="${s.close_time}" step="900"></label></div>
-        <label class="field"><span>Durata minima di uno slot</span><select name="slot_minutes">${['15', '30', '60'].map((v) => `<option value="${v}" ${s.slot_minutes === v ? 'selected' : ''}>${v} minuti</option>`).join('')}</select></label>
+        <label class="field"><span>Sale prenotabili a blocchi di</span><select name="booking_step_minutes">${['30', '60'].map((v) => `<option value="${v}" ${(s.booking_step_minutes || '60') === v ? 'selected' : ''}>${v === '60' ? '1 ora (ore intere)' : '30 minuti'}</option>`).join('')}</select></label>
+        <label class="field"><span>Righe del calendario</span><select name="slot_minutes">${['15', '30', '60'].map((v) => `<option value="${v}" ${s.slot_minutes === v ? 'selected' : ''}>${v} minuti</option>`).join('')}</select><small>Lascia 30 minuti: la palestra inizia alla mezza.</small></label>
         <p class="muted small">Le sale riunioni sono prenotabili dal lunedì al venerdì (la palestra anche il sabato, se attivato). Per i giorni di chiusura usa la sezione Chiusure.</p>
       </div></div>
       <div class="card"><div class="card-head"><h3>Limiti per un uso equo tra le aziende</h3></div><div class="card-pad">

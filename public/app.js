@@ -430,8 +430,11 @@ function renderGrid() {
   });
   const finish = () => {
     if (!sel) return;
-    const [a, b] = [Math.min(sel.a, sel.b), Math.max(sel.a, sel.b)];
+    let [a, b] = [Math.min(sel.a, sel.b), Math.max(sel.a, sel.b)];
     const room = sel.room; sel = null;
+    const roomSel = cfg.rooms.find((x) => x.id === room);
+    const stepN = Math.max(1, Math.round((cfg.booking_step_minutes || cfg.slot_minutes) / cfg.slot_minutes));
+    if (!isGym(roomSel) && stepN > 1) { const o = Math.round((toMin(cfg.open_time) - gridOpen()) / cfg.slot_minutes); a = o + Math.floor((a - o) / stepN) * stepN; b = o + Math.floor((b - o) / stepN) * stepN + stepN - 1; }
     // se è un solo click proponi 1 ora (se libera), altrimenti l'intervallo trascinato
     let end = b + 1;
     if (a === b) {
@@ -480,8 +483,9 @@ async function bookingModal(b, onClose) {
   const f = { title: b.title || '', date: b.date || state.date, start: b.start || '', end: b.end || '', room_id: b.room_id || null, attendees: b.attendees || '', notes: b.notes || '', repeat_weeks: 0, company_id: b.company_id || '' };
   if (!f.start) {
     const n = nowLocal();
-    let i = 0; if (f.date === n.date) i = Math.max(0, Math.ceil((n.min - toMin(cfg.open_time)) / cfg.slot_minutes));
-    f.start = slotTime(Math.min(i, N - 1)); f.end = slotTime(Math.min(i + 2, N));
+    const st = Math.max(1, Math.round((cfg.booking_step_minutes || sm) / sm));
+    let i = 0; if (f.date === n.date) i = Math.max(0, Math.ceil((n.min - toMin(cfg.open_time)) / sm / st) * st);
+    i = Math.min(i, N - st); f.start = slotTime(i); f.end = slotTime(Math.min(i + Math.max(st, 2), N));
   }
   let dayCache = { date: null, list: [] };
   const dayList = async (d) => {
@@ -491,10 +495,11 @@ async function bookingModal(b, onClose) {
     }
     return dayCache.list;
   };
-  const startOpts = () => Array.from({ length: N }, (_, i) => slotTime(i));
+  const stepN = Math.max(1, Math.round((cfg.booking_step_minutes || sm) / sm)); // righe per blocco (es. 2 = 1 ora)
+  const startOpts = () => Array.from({ length: N }, (_, i) => slotTime(i)).filter((_, i) => i % stepN === 0 && i + stepN <= N);
   const endOpts = (start) => {
-    const s = slotIndex(start); const max = isAdmin ? N : Math.min(N, s + Math.round(cfg.max_hours_per_booking * 60 / cfg.slot_minutes));
-    return Array.from({ length: max - s }, (_, k) => slotTime(s + k + 1));
+    const s = slotIndex(start); const max = isAdmin ? N : Math.min(N, s + Math.round(cfg.max_hours_per_booking * 60 / sm));
+    return Array.from({ length: max - s }, (_, k) => s + k + 1).filter((i) => (i - s) % stepN === 0).map((i) => slotTime(i));
   };
   const dur = (a, z) => { const m = toMin(z) - toMin(a); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ' ' + (m % 60) + ' min' : ''}` : `${m} min`; };
 
@@ -553,7 +558,7 @@ async function bookingModal(b, onClose) {
         <span class="avail ${busy ? 'ko' : 'ok'}">${warn ? '—' : busy ? `Occupata ${busy.start}–${busy.end}` : '● Disponibile'}</span>
         <span class="cap-warn">Troppo piccola per ${att} persone</span>
       </label>`;
-    }).join('') + (state.me.role !== 'admin' ? cfg.rooms.filter(isReception).map((r) => `<div class="room-opt reception-opt"><b><i style="background:${r.color}"></i>${esc(r.name)}</b><small>${r.capacity}+ posti</small><span class="avail">🛎️ Si prenota alla reception</span></div>`).join('') : '') + (!editing && cfg.rooms.some(isGym) ? `<button type="button" class="room-opt gym-opt" id="to-gym"><b><i style="background:${cfg.rooms.find(isGym).color}"></i>🏋️ ${esc(cfg.rooms.find(isGym).name)}</b><small>Prenotazione a persona, un'ora alla volta</small><span class="avail ok">Prenota la palestra →</span></button>` : '');
+    }).join('') + (state.me.role !== 'admin' ? cfg.rooms.filter(isReception).map((r) => `<div class="room-opt reception-opt"><b><i style="background:${r.color}"></i>${esc(r.name)}</b><small>${r.capacity}+ posti</small><span class="avail">🛎️ Si prenota alla reception</span></div>`).join('') : '') + (!editing && cfg.rooms.some(isGym) ? `<button type="button" class="room-opt gym-opt" id="to-gym"><b><i style="background:${cfg.rooms.find(isGym).color}"></i>🏋️ ${esc(cfg.rooms.find(isGym).name)}</b><small>A persona, un'ora alla volta, doccia compresa</small><span class="avail ok">Prenota la palestra →</span></button>` : '');
     $$('.room-opt input', m.el).forEach((i) => i.onchange = () => { f.room_id = +i.value; $$('.room-opt', m.el).forEach((x) => x.classList.toggle('checked', x.contains(i))); });
     $('#to-gym', m.el)?.addEventListener('click', () => { const d = form.date.value; const st = sStart.value; m.close(); setTimeout(() => gymFlow({ date: d, start: toHHMM(Math.floor(toMin(st) / 60) * 60) }), 220); });
     $('#bk-err', m.el).textContent = warn;
@@ -653,9 +658,9 @@ async function renderMine() {
         <div class="card card-pad side-card"><h3>Regole di utilizzo</h3><ul class="rules">
           <li>Sale prenotabili dal <b>lunedì al venerdì</b>, dalle <b>${state.cfg.open_time}</b> alle <b>${state.cfg.close_time}</b>.</li>
           ${state.cfg.rooms.filter(isReception).map((r) => `<li><b>${esc(r.name)}</b> (${r.capacity}+ posti) si prenota direttamente <b>alla reception</b>.</li>`).join('')}
-          ${state.cfg.rooms.some(isGym) ? `<li>Palestra: una fascia alla volta${gymSlotList().length ? ` (dalle <b>${gymSlotList()[0].start}</b> alle <b>${gymSlotList().at(-1).end}</b>, fasce da ${toMin(gymSlotList()[0].end) - toMin(gymSlotList()[0].start)} minuti)` : ''}${satOpen() ? ', <b>dal lunedì al sabato</b>' : ''}${state.cfg.gym_weekly_hours ? `, massimo <b>${state.cfg.gym_weekly_hours} ingressi a settimana</b> per persona` : ''}. Non scala dal monte ore.</li>` : ''}
+          ${state.cfg.rooms.some(isGym) ? `<li>Palestra: una fascia alla volta${gymSlotList().length ? ` (dalle <b>${gymSlotList()[0].start}</b> alle <b>${gymSlotList().at(-1).end}</b>, fasce da ${toMin(gymSlotList()[0].end) - toMin(gymSlotList()[0].start) === 60 ? '1 ora' : (toMin(gymSlotList()[0].end) - toMin(gymSlotList()[0].start)) + ' minuti'}, <b>doccia compresa</b>)` : ''}${satOpen() ? ', <b>dal lunedì al sabato</b>' : ''}${state.cfg.gym_weekly_hours ? `, massimo <b>${state.cfg.gym_weekly_hours} ingressi a settimana</b> per persona` : ''}. Non scala dal monte ore.</li>` : ''}
           ${state.cfg.rooms.some(isGym) && state.cfg.gym_rotation ? '<li>Palestra a <b>rotazione</b>: non puoi prenotare lo stesso giorno alla stessa ora in due settimane consecutive.</li>' : ''}
-          <li>Blocchi da ${state.cfg.slot_minutes} minuti, massimo ${String(state.cfg.max_hours_per_booking).replace('.', ',')} ore per prenotazione.</li>
+          <li>${(state.cfg.booking_step_minutes || state.cfg.slot_minutes) === 60 ? 'Le sale si prenotano a <b>ore intere</b> (es. 9:00–10:00)' : `Blocchi da ${state.cfg.booking_step_minutes || state.cfg.slot_minutes} minuti`}, massimo ${String(state.cfg.max_hours_per_booking).replace('.', ',')} ore per prenotazione.</li>
           ${state.cfg.current_month_only ? `<li>Si prenota nel <b>mese in corso</b>${state.cfg.next_month_open_day ? `; dal giorno <b>${state.cfg.next_month_open_day}</b> si apre anche il mese successivo` : ''}.</li>` : `<li>Prenotazione fino a ${state.cfg.max_advance_days} giorni in anticipo.</li>`}
           ${q && q.limit != null ? `<li>Ogni azienda ha <b>${fmtHours(q.limit)} di sala al mese</b>; superata la soglia non si può più prenotare fino al mese successivo.</li>` : ''}
           ${state.cfg.checkin_required ? `<li>Conferma la presenza entro <b>${state.cfg.checkin_grace_minutes} minuti</b> dall'inizio, dall'email che ricevi poco prima o qui con il pulsante «Confermo presenza». Altrimenti la sala viene liberata.</li>` : ''}
@@ -747,7 +752,7 @@ async function gymModal({ date, start }) {
       <div class="field" style="margin-bottom:6px"><span>Accesso</span></div>
       <div class="gender-pick" id="gp"></div>
       <div class="summary-pill" id="g-week"></div>
-      <p class="muted small" style="margin:0">${{ uno_per_sesso: 'In ogni fascia possono allenarsi al massimo un uomo e una donna.' + (cfg.gym_same_day_fill ? ' Nel giorno stesso, se il posto dell\'altro sesso è ancora libero, può prenotarlo chiunque.' : ''), stesso_sesso: 'In ogni fascia massimo 2 persone dello stesso sesso.', misto: `In ogni fascia massimo ${gym.capacity} persone.` }[cfg.gym_rule] || ''} Poco prima dell'inizio riceverai un'email per confermare la presenza.</p>
+      <p class="muted small" style="margin:0">${{ uno_per_sesso: '🚿 <b>L\'ora prenotata comprende anche la doccia.</b> In ogni fascia possono allenarsi al massimo un uomo e una donna.' + (cfg.gym_same_day_fill ? ' Nel giorno stesso, se il posto dell\'altro sesso è ancora libero, può prenotarlo chiunque.' : ''), stesso_sesso: '🚿 <b>L\'ora prenotata comprende anche la doccia.</b> In ogni fascia massimo 2 persone dello stesso sesso.', misto: `🚿 <b>L'ora prenotata comprende anche la doccia.</b> In ogni fascia massimo ${gym.capacity} persone.` }[cfg.gym_rule] || ''} Poco prima dell'inizio riceverai un'email per confermare la presenza.</p>
       <div class="form-error" id="g-err"></div>
     </form>
     <div class="modal-foot"><button class="btn btn-ghost" data-close>Chiudi</button><button class="btn btn-accent" form="gf" id="g-save">Prenota</button></div>`);

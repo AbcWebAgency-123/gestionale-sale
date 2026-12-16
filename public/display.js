@@ -172,7 +172,7 @@ function weekScreen({ cls, word, sub, meeting, actions }) {
   root.innerHTML = `<div class="wk">
     <section class="wk-main">
       <header class="wk-head"><img class="logo" src="brand/logo-bianco.png" alt="CARDO Centro Uffici">
-        <div class="wk-title"><h1>${gym ? '🏋️ ' : ''}${esc(room.name)}</h1><span>${gym ? `Massimo 1 uomo + 1 donna per fascia${gslots ? ` · fasce da ${toMin(gslots[0].end) - toMin(gslots[0].start)} min dalle ${gslots[0].start} alle ${gslots[gslots.length - 1].end}` : ''}` : `👥 ${room.capacity} posti`}${room.location ? ' · ' + esc(room.location) : ''} · Settimana ${range}</span></div></header>
+        <div class="wk-title"><h1>${gym ? '🏋️ ' : ''}${esc(room.name)}</h1><span>${gym ? `Massimo 1 uomo + 1 donna per fascia${gslots ? ` · fasce da ${toMin(gslots[0].end) - toMin(gslots[0].start) === 60 ? '1 ora' : (toMin(gslots[0].end) - toMin(gslots[0].start)) + ' min'} doccia compresa, dalle ${gslots[0].start} alle ${gslots[gslots.length - 1].end}` : ''}` : `👥 ${room.capacity} posti`}${room.location ? ' · ' + esc(room.location) : ''} · Settimana ${range}</span></div></header>
       <div class="wk-grid" style="--n:${w.days.length};grid-template-columns:7vh repeat(${w.days.length}, 1fr)">
         <div class="wk-axis"><div class="wk-day"></div><div class="wk-body">${hours.map((t) => `<span style="top:${((t - o) / span) * 100}%">${hhmm(t)}</span>`).join('')}</div></div>
         ${cols}

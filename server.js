@@ -146,7 +146,8 @@ const DEFAULT_SETTINGS = {
   building_name: 'CARDO Centro Uffici',
   open_time: '08:00',
   close_time: '18:00',
-  slot_minutes: '30',
+  slot_minutes: '30',                // righe del calendario
+  booking_step_minutes: '60',        // le sale si prenotano a blocchi di questa durata, a partire dall'apertura
   max_hours_per_booking: '4',
   max_advance_days: '60',
   max_active_per_company: '0',       // 0 = illimitate
@@ -168,7 +169,7 @@ const DEFAULT_SETTINGS = {
   registration_approval: '1',        // ogni iscrizione va approvata dall'amministrazione
   gym_saturday: '1',                 // la palestra è prenotabile anche il sabato
   gym_weekly_hours: '3',             // ingressi (fasce) di palestra a settimana per persona (0 = illimitati)
-  gym_slots: '06:30-07:15,07:30-08:15,08:30-09:15,09:30-10:15,10:30-11:15,11:30-12:15,12:30-13:15,13:30-14:15,14:30-15:15,15:30-16:15,16:30-17:15,17:30-18:15,18:30-19:15,19:30-20:15',
+  gym_slots: '06:30-07:30,07:30-08:30,08:30-09:30,09:30-10:30,10:30-11:30,11:30-12:30,12:30-13:30,13:30-14:30,14:30-15:30,15:30-16:30,16:30-17:30,17:30-18:30,18:30-19:30,19:30-20:30', // 1 ora, doccia compresa
   current_month_only: '1',           // le aziende prenotano solo nel mese in corso…
   next_month_open_day: '20',         // …e dal giorno 20 anche nel mese successivo
   gym_same_day_fill: '1',            // palestra: nel giorno stesso il posto libero dell'altro sesso può essere preso
@@ -192,6 +193,7 @@ function S() {
   return {
     ...s,
     slot: parseInt(s.slot_minutes, 10) || 30,
+    step: Math.max(parseInt(s.booking_step_minutes, 10) || 0, parseInt(s.slot_minutes, 10) || 30),
     maxHours: parseFloat(s.max_hours_per_booking) || 0,
     maxAdvance: parseInt(s.max_advance_days, 10) || 0,
     maxActive: parseInt(s.max_active_per_company, 10) || 0,
@@ -394,6 +396,15 @@ seed();
   db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES ('mig_penalties_v4','1')").run();
   console.log(`Penali annullate d'ufficio: ${r.changes}`);
 })();
+// v5 (16/12/2026): sale a blocchi di 1 ora; palestra a fasce di 1 ora (doccia compresa) dalle 06:30 alle 20:30
+(() => {
+  if (getSettings().mig_hours_v5 === '1') return;
+  const set = db.prepare('INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)');
+  set.run('booking_step_minutes', '60');
+  set.run('gym_slots', '06:30-07:30,07:30-08:30,08:30-09:30,09:30-10:30,10:30-11:30,11:30-12:30,12:30-13:30,13:30-14:30,14:30-15:30,15:30-16:30,16:30-17:30,17:30-18:30,18:30-19:30,19:30-20:30');
+  set.run('mig_hours_v5', '1');
+  console.log('Orari aggiornati: sale a ore intere, palestra a fasce di 1 ora');
+})();
 
 // ---------------------------------------------------------------- email
 const mailer = createMailer(db);
@@ -509,7 +520,7 @@ function bookingWindowIssues({ date, start, end }, s, { isAdmin = false, ignoreP
     if (!gymSlots(s).some((x) => x.start === start && x.end === end)) return `In palestra si prenota una fascia alla volta: ${gymSlots(s).slice(0, 3).map((x) => `${x.start}–${x.end}`).join(', ')}…`;
   } else {
     if (a < open || b > close) return `Le sale sono prenotabili dalle ${s.open_time} alle ${s.close_time}`;
-    if ((a - open) % s.slot || (b - open) % s.slot) return `Gli orari devono essere a intervalli di ${s.slot} minuti`;
+    if ((a - open) % s.step || (b - open) % s.step) return s.step === 60 ? 'Le sale si prenotano a ore intere (es. 9:00–10:00)' : `Gli orari devono essere a intervalli di ${s.step} minuti`;
     if (!isAdmin && s.maxHours && (b - a) > s.maxHours * 60) return `Durata massima per prenotazione: ${s.maxHours} ore`;
   }
   const n = now();
@@ -758,7 +769,7 @@ route('GET', '/api/config', (req, res, ctx) => {
   const n = now();
   send(res, 200, {
     building_name: s.building_name, open_time: s.open_time, close_time: s.close_time,
-    slot_minutes: parseInt(s.slot_minutes, 10), max_hours_per_booking: parseFloat(s.max_hours_per_booking),
+    slot_minutes: parseInt(s.slot_minutes, 10), booking_step_minutes: Math.max(parseInt(s.booking_step_minutes, 10) || 0, parseInt(s.slot_minutes, 10)), max_hours_per_booking: parseFloat(s.max_hours_per_booking),
     max_advance_days: parseInt(s.max_advance_days, 10), max_repeat_weeks: parseInt(s.max_repeat_weeks, 10),
     checkin_required: s.checkin_required === '1', checkin_grace_minutes: parseInt(s.checkin_grace_minutes, 10),
     timezone: TZ,
@@ -1284,7 +1295,7 @@ route('DELETE', '/api/admin/closures/:date', (req, res, ctx) => {
   audit(ctx.user.id, 'chiusura_rimossa', ctx.params.date); broadcast(); send(res, 200, { ok: true });
 }, A);
 
-const EDITABLE_SETTINGS = ['building_name', 'open_time', 'close_time', 'slot_minutes', 'max_hours_per_booking', 'max_advance_days', 'max_active_per_company', 'max_repeat_weeks', 'checkin_required', 'checkin_grace_minutes', 'show_titles_to_others', 'display_show_title', 'display_show_company',
+const EDITABLE_SETTINGS = ['building_name', 'open_time', 'close_time', 'slot_minutes', 'booking_step_minutes', 'max_hours_per_booking', 'max_advance_days', 'max_active_per_company', 'max_repeat_weeks', 'checkin_required', 'checkin_grace_minutes', 'show_titles_to_others', 'display_show_title', 'display_show_company',
   'default_monthly_quota_hours', 'registration_enabled', 'registration_approval', 'gym_saturday', 'gym_weekly_hours', 'gym_slots', 'current_month_only', 'next_month_open_day', 'gym_rotation', 'gym_same_day_fill', 'door_open_minutes_before', 'door_pulse_seconds', 'door_counts_as_checkin', 'admin_notify_email', 'reminders_enabled', 'penalties_enabled', 'penalty_amount', 'cancel_notice_hours', 'gym_rule', 'gym_waiver_email'];
 route('GET', '/api/admin/settings', (req, res) => send(res, 200, { ...getSettings(), smtp_configured: mailer.isConfigured(), gym_template_custom: fs.existsSync(path.join(DATA_DIR, 'modulo-palestra.pdf')) }), A);
 route('PUT', '/api/admin/settings', (req, res, ctx) => {
@@ -1294,6 +1305,7 @@ route('PUT', '/api/admin/settings', (req, res, ctx) => {
     need(isTime(o) && isTime(c) && toMin(c) > toMin(o), 400, 'Orari di apertura non validi');
   }
   if (b.slot_minutes !== undefined) need(['15', '30', '60'].includes(String(b.slot_minutes)), 400, 'Durata slot ammessa: 15, 30 o 60 minuti');
+  if (b.booking_step_minutes !== undefined) need(['15', '30', '60'].includes(String(b.booking_step_minutes)), 400, 'Blocco di prenotazione ammesso: 15, 30 o 60 minuti');
   if (b.gym_slots !== undefined) {
     const parsed = gymSlots({ gym_slots: b.gym_slots });
     need(parsed.length || !String(b.gym_slots).trim(), 400, 'Fasce della palestra non valide: usa il formato 06:30-07:15, separate da virgola');
