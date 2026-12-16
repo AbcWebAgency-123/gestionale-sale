@@ -383,6 +383,17 @@ seed();
     db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES ('mig_rooms_v3','1')").run();
   }
 })();
+// v4 (16/12/2026): fino al 15/12 la presenza si poteva confermare solo da un tablet che non c'era,
+// quindi tutte le penali registrate fino a oggi vengono annullate (una sola volta, solo quelle create prima del 16/12 ore 10:30)
+(() => {
+  if (getSettings().mig_penalties_v4 === '1') return;
+  const r = db.prepare(`UPDATE penalties SET status='annullata', updated_at=CURRENT_TIMESTAMP,
+    note=TRIM(COALESCE(note,'') || ' Annullata d''ufficio: conferma di presenza non disponibile (nessun tablet).')
+    WHERE status<>'annullata' AND created_at <= '2026-12-16 09:30:00'`).run();
+  db.prepare("INSERT INTO audit(user_id,action,detail) VALUES (NULL,'penali_annullate_ufficio',?)").run(JSON.stringify({ count: Number(r.changes) }));
+  db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES ('mig_penalties_v4','1')").run();
+  console.log(`Penali annullate d'ufficio: ${r.changes}`);
+})();
 
 // ---------------------------------------------------------------- email
 const mailer = createMailer(db);
