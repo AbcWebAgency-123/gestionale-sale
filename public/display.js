@@ -146,7 +146,8 @@ function weekScreen({ cls, word, sub, meeting, actions }) {
   const o = Math.floor(toMin(hrsO) / 30) * 30; const c = Math.ceil(toMin(hrsC) / 30) * 30; const span = c - o;
   const gslots = gym && st.slots && st.slots.length ? st.slots : null;
   const pos = (t) => ((toMin(t) - o) / span) * 100;
-  const hours = []; for (let t = Math.ceil(o / 60) * 60; t <= c; t += 60) hours.push(t);
+  // palestra: le righe segnano l'inizio di ogni fascia (06:30, 07:30…), così un ingresso 07:30–08:30 sta tra due righe
+  const hours = []; if (gslots) { gslots.forEach(function (x) { hours.push(toMin(x.start)); }); hours.push(toMin(gslots[gslots.length - 1].end)); } else { for (let t = Math.ceil(o / 60) * 60; t <= c; t += 60) hours.push(t); }
   const cols = w.days.map((d) => {
     const x = new Date(d.date + 'T12:00:00Z'); const isToday = d.date === n.date; const past = d.date < n.date;
     const list = w.bookings.filter((b) => b.date === d.date);
