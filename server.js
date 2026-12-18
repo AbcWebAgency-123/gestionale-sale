@@ -172,6 +172,9 @@ const DEFAULT_SETTINGS = {
   gym_slots: '06:30-07:30,07:30-08:30,08:30-09:30,09:30-10:30,10:30-11:30,11:30-12:30,12:30-13:30,13:30-14:30,14:30-15:30,15:30-16:30,16:30-17:30,17:30-18:30,18:30-19:30,19:30-20:30', // 1 ora, doccia compresa
   current_month_only: '1',           // le aziende prenotano solo nel mese in corso…
   next_month_open_day: '20',         // …e dal giorno 20 anche nel mese successivo
+  weather_on: '1',                   // meteo in tempo reale sui televisori
+  weather_place: 'Roma',
+  weather_lat: '41.8461', weather_lon: '12.6006', // Via Francesco Antolisei 6, Roma
   gym_same_day_fill: '1',            // palestra: nel giorno stesso il posto libero dell'altro sesso può essere preso
   gym_rotation: '1',                 // palestra: niente stesso giorno e ora in due settimane consecutive
   door_open_minutes_before: '5',     // la porta si apre da N minuti prima dell'inizio fino alla fine
@@ -1019,7 +1022,40 @@ route('GET', '/api/display/state', (req, res, ctx) => {
   const s = getSettings(); const n = now();
   const base = { building_name: s.building_name, timezone: TZ, now: n, open_time: s.open_time, close_time: s.close_time, checkin_required: s.checkin_required === '1', checkin_grace_minutes: parseInt(s.checkin_grace_minutes, 10) };
   if (a.lobby) return send(res, 200, { ...base, lobby: true, rooms: roomsList().map((r) => roomState(r, s, n)) });
-  send(res, 200, { ...base, lobby: false, ...roomState(a.room, s, n), week: roomWeek(a.room, s, n), book_url: `${BASE()}/index.html?prenota=${a.room.id}`, gym_saturday: s.gym_saturday === '1' });
+  send(res, 200, { ...base, lobby: false, ...roomState(a.room, s, n), week: roomWeek(a.room, s, n), book_url: `${BASE()}/index.html?prenota=${a.room.id}`, gym_saturday: s.gym_saturday === '1', weather_on: s.weather_on === '1' });
+}, { public: true });
+// ---------------------------------------------------------------- meteo per i televisori (Open-Meteo, senza chiave)
+// Il server lo chiede al massimo ogni 10 minuti e lo tiene in memoria: i televisori chiedono solo a noi.
+let wxCache = { at: 0, data: null, key: '' };
+async function getWeather() {
+  const s = getSettings();
+  const lat = parseFloat(s.weather_lat) || 41.8461; const lon = parseFloat(s.weather_lon) || 12.6006;
+  const key = `${lat},${lon}`;
+  if (wxCache.data && wxCache.key === key && Date.now() - wxCache.at < 10 * 60 * 1000) return wxCache.data;
+  const url = `${process.env.WEATHER_API || 'https://api.open-meteo.com'}/v1/forecast?latitude=${lat}&longitude=${lon}&timezone=${encodeURIComponent(TZ)}&forecast_days=2`
+    + '&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day'
+    + '&hourly=temperature_2m,weather_code,precipitation_probability,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max';
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(url, { signal: ctl.signal }); clearTimeout(t);
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(); const c = j.current; const h = j.hourly;
+    // prossime ore: le 4 ore piene successive a ogni 2 ore
+    const i0 = Math.max(0, h.time.findIndex((x) => x > c.time));
+    const next = [0, 2, 4, 6].map((k) => i0 + k).filter((i) => i < h.time.length).map((i) => ({ time: h.time[i].slice(11, 16), temp: Math.round(h.temperature_2m[i]), code: h.weather_code[i], day: h.is_day[i] === 1, rain: h.precipitation_probability[i] }));
+    wxCache = { at: Date.now(), key, data: { place: s.weather_place || 'Roma', temp: Math.round(c.temperature_2m), feels: Math.round(c.apparent_temperature), hum: Math.round(c.relative_humidity_2m),
+      wind: Math.round(c.wind_speed_10m), code: c.weather_code, day: c.is_day === 1, max: Math.round(j.daily.temperature_2m_max[0]), min: Math.round(j.daily.temperature_2m_min[0]),
+      rain: j.daily.precipitation_probability_max[0], next, updated: c.time.slice(11, 16) } };
+  } catch (e) {
+    console.log('Meteo non disponibile:', e.message);
+    if (!wxCache.data) return null;
+  }
+  return wxCache.data;
+}
+route('GET', '/api/display/weather', async (req, res, ctx) => {
+  displayAuth(ctx.query.get('token'));
+  const w = getSettings().weather_on === '1' ? await getWeather() : null;
+  send(res, 200, { weather: w });
 }, { public: true });
 // ---------------------------------------------------------------- collegamento dei televisori con un codice
 // Il TV apre /tv e mostra un codice di 4 cifre; dal pannello si sceglie la sala e si digita il codice.
@@ -1296,7 +1332,7 @@ route('DELETE', '/api/admin/closures/:date', (req, res, ctx) => {
 }, A);
 
 const EDITABLE_SETTINGS = ['building_name', 'open_time', 'close_time', 'slot_minutes', 'booking_step_minutes', 'max_hours_per_booking', 'max_advance_days', 'max_active_per_company', 'max_repeat_weeks', 'checkin_required', 'checkin_grace_minutes', 'show_titles_to_others', 'display_show_title', 'display_show_company',
-  'default_monthly_quota_hours', 'registration_enabled', 'registration_approval', 'gym_saturday', 'gym_weekly_hours', 'gym_slots', 'current_month_only', 'next_month_open_day', 'gym_rotation', 'gym_same_day_fill', 'door_open_minutes_before', 'door_pulse_seconds', 'door_counts_as_checkin', 'admin_notify_email', 'reminders_enabled', 'penalties_enabled', 'penalty_amount', 'cancel_notice_hours', 'gym_rule', 'gym_waiver_email'];
+  'default_monthly_quota_hours', 'registration_enabled', 'registration_approval', 'gym_saturday', 'gym_weekly_hours', 'gym_slots', 'current_month_only', 'next_month_open_day', 'gym_rotation', 'gym_same_day_fill', 'weather_on', 'weather_place', 'door_open_minutes_before', 'door_pulse_seconds', 'door_counts_as_checkin', 'admin_notify_email', 'reminders_enabled', 'penalties_enabled', 'penalty_amount', 'cancel_notice_hours', 'gym_rule', 'gym_waiver_email'];
 route('GET', '/api/admin/settings', (req, res) => send(res, 200, { ...getSettings(), smtp_configured: mailer.isConfigured(), gym_template_custom: fs.existsSync(path.join(DATA_DIR, 'modulo-palestra.pdf')) }), A);
 route('PUT', '/api/admin/settings', (req, res, ctx) => {
   const b = ctx.body;

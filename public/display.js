@@ -124,6 +124,33 @@ function qrSvg(text) {
   try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch { return ''; }
 }
 // informazioni della sala sul televisore: posti, dotazioni e avviso scritto dall'amministrazione
+// ---- meteo in tempo reale (dati dal server, aggiornati ogni 10 minuti)
+var WX = null;
+var WMO = {
+  0: ['Sereno', '☀️', '🌙'], 1: ['Poco nuvoloso', '🌤️', '🌙'], 2: ['Parz. nuvoloso', '⛅', '☁️'], 3: ['Coperto', '☁️', '☁️'],
+  45: ['Nebbia', '🌫️', '🌫️'], 48: ['Nebbia', '🌫️', '🌫️'],
+  51: ['Pioviggine', '🌦️', '🌧️'], 53: ['Pioviggine', '🌦️', '🌧️'], 55: ['Pioviggine', '🌧️', '🌧️'], 56: ['Pioviggine gelata', '🌧️', '🌧️'], 57: ['Pioviggine gelata', '🌧️', '🌧️'],
+  61: ['Pioggia debole', '🌦️', '🌧️'], 63: ['Pioggia', '🌧️', '🌧️'], 65: ['Pioggia forte', '🌧️', '🌧️'], 66: ['Pioggia gelata', '🌧️', '🌧️'], 67: ['Pioggia gelata', '🌧️', '🌧️'],
+  71: ['Neve debole', '🌨️', '🌨️'], 73: ['Neve', '🌨️', '🌨️'], 75: ['Neve forte', '❄️', '❄️'], 77: ['Nevischio', '🌨️', '🌨️'],
+  80: ['Rovesci', '🌦️', '🌧️'], 81: ['Rovesci', '🌧️', '🌧️'], 82: ['Rovesci forti', '⛈️', '⛈️'], 85: ['Rovesci di neve', '🌨️', '🌨️'], 86: ['Rovesci di neve', '🌨️', '🌨️'],
+  95: ['Temporale', '⛈️', '⛈️'], 96: ['Temporale con grandine', '⛈️', '⛈️'], 99: ['Temporale con grandine', '⛈️', '⛈️'],
+};
+function wxInfo(code, day) { var w = WMO[code] || ['', '🌡️', '🌡️']; return { label: w[0], icon: day === false ? w[2] : w[1] }; }
+function weatherBox() {
+  if (!WX || !st || !st.weather_on) return '';
+  var w = WX; var now = wxInfo(w.code, w.day);
+  var next = (w.next || []).map(function (h) { var x = wxInfo(h.code, h.day);
+    return '<div class="wx-h"><span>' + h.time + '</span><i>' + x.icon + '</i><b>' + h.temp + '°</b>' + (h.rain >= 30 ? '<em>' + h.rain + '%</em>' : '') + '</div>'; }).join('');
+  return '<div class="wk-wx"><div class="wx-now"><i class="wx-ic">' + now.icon + '</i><div class="wx-t"><b>' + w.temp + '°</b><span>' + esc(now.label) + '</span></div>'
+    + '<div class="wx-meta"><div>' + esc(w.place) + '</div><div>↑ ' + w.max + '°  ↓ ' + w.min + '°</div><div>Percepita ' + w.feels + '°</div><div>💧 ' + w.hum + '% · 💨 ' + w.wind + ' km/h</div></div></div>'
+    + (next ? '<div class="wx-next">' + next + '</div>' : '') + '</div>';
+}
+function loadWeather() {
+  if (!st || !st.weather_on) return;
+  fetch('/api/display/weather?token=' + encodeURIComponent(token), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) { if (j && j.weather) { var first = !WX; WX = j.weather; if (first) render(); } }).catch(function () {});
+}
+
 function roomInfo(room) {
   const eq = String(room.equipment || '').split(/[,;·]+/).map((x) => x.trim()).filter(Boolean);
   if (!eq.length && !room.note) return '';
@@ -185,6 +212,7 @@ function weekScreen({ cls, word, sub, meeting, actions }) {
       ${meeting}
       ${actions ? `<div class="actions">${actions}</div>` : ''}
       ${roomInfo(room)}
+      ${weatherBox()}
       <div class="wk-qr"><div class="qr">${qrSvg(bookUrl())}</div>
         <div><b>${pick ? `Prenota ${GG[new Date(pick.date + 'T12:00:00Z').getUTCDay()].toLowerCase()} ${Number(pick.date.slice(8))} alle ${pick.start}` : `Prenota ${gym ? 'la palestra' : 'questa sala'}`}</b>
         <span>Inquadra il codice con il telefono e accedi: ${pick ? 'trovi già giorno e orario scelti.' : 'trovi già la sala selezionata.'}${'ontouchstart' in window && !pick ? ' Oppure tocca uno spazio libero nel calendario.' : ''}</span></div></div>
@@ -254,6 +282,7 @@ function bindActions() {
 if (token) {
   load();
   setInterval(load, 20000);
+  setTimeout(loadWeather, 1500); setInterval(loadWeather, 10 * 60 * 1000);
   setInterval(() => { const c = document.getElementById('clock'); if (c) { const n = clockNow(); c.textContent = n.time; if (n.sec === 0) render(); } }, 1000);
   // aggiornamento immediato quando qualcuno prenota o cancella
   const connect = () => { const es = new EventSource(`/api/events?token=${encodeURIComponent(token)}`); es.addEventListener('changed', () => setTimeout(load, 200)); es.onerror = () => { es.close(); setTimeout(connect, 10000); }; };
