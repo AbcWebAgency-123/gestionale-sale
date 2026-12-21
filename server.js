@@ -1020,13 +1020,15 @@ route('GET', '/api/events', (req, res, ctx) => {
 route('GET', '/api/display/state', (req, res, ctx) => {
   const a = displayAuth(ctx.query.get('token'));
   const s = getSettings(); const n = now();
-  const base = { building_name: s.building_name, timezone: TZ, now: n, open_time: s.open_time, close_time: s.close_time, checkin_required: s.checkin_required === '1', checkin_grace_minutes: parseInt(s.checkin_grace_minutes, 10) };
+  const base = { version: BOOT_ID, building_name: s.building_name, timezone: TZ, now: n, open_time: s.open_time, close_time: s.close_time, checkin_required: s.checkin_required === '1', checkin_grace_minutes: parseInt(s.checkin_grace_minutes, 10) };
   if (a.lobby) return send(res, 200, { ...base, lobby: true, rooms: roomsList().map((r) => roomState(r, s, n)) });
   send(res, 200, { ...base, lobby: false, ...roomState(a.room, s, n), week: roomWeek(a.room, s, n), book_url: `${BASE()}/index.html?prenota=${a.room.id}`, gym_saturday: s.gym_saturday === '1', weather_on: s.weather_on === '1' });
 }, { public: true });
 // ---------------------------------------------------------------- meteo per i televisori (Open-Meteo, senza chiave)
 // Il server lo chiede al massimo ogni 10 minuti e lo tiene in memoria: i televisori chiedono solo a noi.
 let wxCache = { at: 0, data: null, key: '' };
+// cambia a ogni avvio (quindi a ogni nuova versione): i televisori si ricaricano da soli quando cambia
+var BOOT_ID = String(Date.now());
 async function getWeather() {
   const s = getSettings();
   const lat = parseFloat(s.weather_lat) || 41.8461; const lon = parseFloat(s.weather_lon) || 12.6006;

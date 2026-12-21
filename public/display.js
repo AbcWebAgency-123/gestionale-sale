@@ -26,6 +26,8 @@ async function load() {
     const data = await r.json();
     if (!r.ok && r.status === 404 && /[?&]tv=1/.test(location.search)) { location.replace('tv.html?reset=1'); return; }
     if (!r.ok) { root.innerHTML = `<div class="setup"><div><h1>Display non configurato</h1><p>${esc(data.error || 'Errore')}.<br>Copia di nuovo il link del display da Amministrazione → Sale e display.</p></div></div>`; return; }
+    // nuova versione del gestionale pubblicata: ricarica la pagina (una volta) per usare il codice aggiornato
+    if (data.version) { if (window.__ver && window.__ver !== data.version) { location.reload(); return; } window.__ver = data.version; }
     st = data; tz = data.timezone || tz;
     document.getElementById('offline').style.display = 'none';
     render();
@@ -295,3 +297,15 @@ if (token) {
 const fs = document.getElementById('fs');
 fs.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : (document.documentElement.requestFullscreen && document.documentElement.requestFullscreen()));
 document.addEventListener('fullscreenchange', () => (fs.style.display = document.fullscreenElement ? 'none' : ''));
+
+// ---- adatta la colonna destra all'altezza dello schermo (sala occupata + meteo + QR possono non starci)
+function fitSide() {
+  var side = document.querySelector('.wk-side'); if (!side) return;
+  side.classList.remove('fit1', 'fit2', 'fit3');
+  if (window.innerHeight < window.innerWidth) {
+    for (var lv = 1; lv <= 3 && side.scrollHeight > side.clientHeight + 1; lv++) side.classList.add('fit' + lv);
+  }
+}
+var renderBase = render;
+render = function () { renderBase(); fitSide(); };
+window.addEventListener('resize', fitSide);

@@ -153,6 +153,24 @@
     .wx-h span { display: block; opacity: .75; } .wx-h i { display: block; font-style: normal; font-size: 3vh; margin: .4vh 0; } .wx-h b { font-size: 2vh; }
     .wx-h em { display: block; font-style: normal; font-size: 1.3vh; color: #bfe3ff; }
     .wk-wx + .wk-qr { margin-top: 2vh; }
+    /* la colonna destra deve stare tutta nello schermo: se il contenuto non ci sta, display.js aggiunge fit1/fit2/fit3 */
+    @media (orientation: landscape) {
+      .wk { grid-template-rows: 100vh; }
+      .wk-side { height: 100vh; overflow: hidden; }
+      .wk-side > * { flex-shrink: 0; }
+      .wk-side.fit1 { padding-top: 3vh; padding-bottom: 2.4vh; }
+      .fit1 .clock { font-size: 6.2vh; } .fit1 .wk-status { margin-top: 2vh; } .fit1 .wk-word { font-size: 7vh; }
+      .fit1 .meeting { margin-top: 1.6vh; padding: 1.3vh 1.8vh; } .fit1 .meeting .m-title { font-size: 2.3vh; }
+      .fit1 .actions { margin-top: 1.4vh; } .fit1 .wk-info { margin-top: 1.6vh; }
+      .fit1 .wk-wx { padding: 1.2vh 1.6vh; } .fit1 .wx-ic { font-size: 5vh; } .fit1 .wx-t b { font-size: 4.4vh; }
+      .fit1 .wx-next { margin-top: 1vh; padding-top: .9vh; } .fit1 .wx-h i { font-size: 2.4vh; margin: .2vh 0; }
+      .fit1 .wk-wx + .wk-qr { margin-top: 1.4vh; } .fit1 .wk-qr { padding: 1.3vh; } .fit1 .wk-qr .qr { width: 15vh; height: 15vh; }
+      .fit2 .date { font-size: 1.8vh; } .fit2 .clock { font-size: 5.2vh; } .fit2 .wk-word { font-size: 6vh; }
+      .fit2 .wx-next { display: none; } .fit2 .wk-note { display: none; }
+      .fit2 .wk-qr .qr { width: 12.5vh; height: 12.5vh; } .fit2 .wk-qr b { font-size: 2vh; } .fit2 .wk-qr span { font-size: 1.35vh; }
+      .fit3 .wk-info { display: none; } .fit3 .meeting .m-sub, .fit3 .meeting .progress { display: none; }
+      .fit3 .wx-meta div:nth-child(n+3) { display: none; } .fit3 .wk-qr span { display: none; }
+    }
     .wk-qr { margin-top: auto; display: flex; gap: 2vh; align-items: center; background: #fff; color: #0f1f1e; border-radius: 2.2vh; padding: 1.8vh; }
     .wk-qr .qr { flex: none; width: 19vh; height: 19vh; }
     .wk-qr .qr svg { width: 100%; height: 100%; display: block; }
