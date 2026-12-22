@@ -759,7 +759,7 @@ const route = (method, pattern, handler, opts = {}) => {
 route('POST', '/api/login', async (req, res, ctx) => {
   const { email, password } = ctx.body;
   checkRate(req.socket.remoteAddress + '|' + str(email).toLowerCase());
-  const u = db.prepare(`SELECT u.*, c.active company_active FROM users u LEFT JOIN companies c ON c.id=u.company_id WHERE email=?`).get(str(email));
+  const u = db.prepare(`SELECT u.*, c.active company_active FROM users u LEFT JOIN companies c ON c.id=u.company_id WHERE lower(u.email)=lower(?)`).get(str(email)); // maiuscole/minuscole indifferenti (tastiere dei telefoni)
   need(!(u && !u.email_verified), 403, "Non hai ancora confermato l'iscrizione: apri il link che ti abbiamo inviato via email (controlla anche lo spam).");
   need(!(u && u.approval === 'in_attesa'), 403, "La tua iscrizione è in attesa di approvazione da parte dell'amministrazione: riceverai un'email con la password appena sarà approvata.");
   need(u && u.active && verifyPassword(String(password || ''), u.password_hash), 401, 'Email o password non corretti');
@@ -1287,7 +1287,7 @@ route('POST', '/api/admin/import', (req, res, ctx) => {
       if (!c) { const r = db.prepare('INSERT INTO companies(name) VALUES (?)').run(company); c = { id: Number(r.lastInsertRowid) }; out.companies_created++; }
       if (!email) continue;
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { out.errors.push(`Riga ${i + 1}: email non valida (${email})`); continue; }
-      if (db.prepare('SELECT 1 FROM users WHERE email=?').get(email)) { out.errors.push(`Riga ${i + 1}: ${email} già presente`); continue; }
+      if (db.prepare('SELECT 1 FROM users WHERE lower(email)=lower(?)').get(email)) { out.errors.push(`Riga ${i + 1}: ${email} già presente`); continue; }
       const pw = randomPassword();
       const rl = ['referente', 'utente'].includes((role || '').toLowerCase()) ? role.toLowerCase() : 'utente';
       db.prepare('INSERT INTO users(company_id,name,email,password_hash,role) VALUES (?,?,?,?,?)').run(c.id, name || email, email.toLowerCase(), hashPassword(pw), rl);
@@ -1564,7 +1564,7 @@ route('POST', '/api/register', (req, res, ctx) => {
   need(!/^(amministrator[ei]|amministrazione|admin|administrator|reception|cardo|cardocentrouffici|centrouffici|centroufficicardo|test|prova)$/.test(normCompany(companyName)), 400, "Scrivi il nome reale della tua azienda (la ragione sociale): questo nome non è ammesso.");
   need(EMAIL_RE.test(email), 400, 'Indirizzo email non valido');
   need(ctx.body.privacy === true, 400, 'Per registrarti devi accettare il trattamento dei dati');
-  const existing = db.prepare('SELECT * FROM users WHERE email=?').get(email);
+  const existing = db.prepare('SELECT * FROM users WHERE lower(email)=lower(?)').get(email);
   need(!(existing && existing.email_verified && existing.approval === 'in_attesa'), 409, "Hai già confermato l'iscrizione: è in attesa di approvazione da parte dell'amministrazione. Riceverai un'email con la password appena sarà approvata.");
   need(!(existing && existing.email_verified), 409, 'Questa email è già registrata: accedi oppure usa "Password dimenticata".');
   // azienda: si aggancia a una esistente con lo stesso nome, altrimenti viene creata
@@ -1617,7 +1617,7 @@ route('POST', '/api/register/confirm', (req, res, ctx) => {
 route('POST', '/api/password/forgot', (req, res, ctx) => {
   checkRate('forgot|' + req.socket.remoteAddress);
   const email = str(ctx.body.email, 200).toLowerCase();
-  const u = EMAIL_RE.test(email) ? db.prepare('SELECT * FROM users WHERE email=? AND active=1 AND email_verified=1').get(email) : null;
+  const u = EMAIL_RE.test(email) ? db.prepare('SELECT * FROM users WHERE lower(email)=lower(?) AND active=1 AND email_verified=1').get(email) : null;
   if (u) {
     const token = crypto.randomBytes(24).toString('hex');
     db.prepare('UPDATE users SET reset_token=?, reset_expires=? WHERE id=?').run(token, Date.now() + 2 * 3600e3, u.id);
