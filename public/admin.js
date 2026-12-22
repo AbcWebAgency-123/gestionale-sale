@@ -140,13 +140,13 @@ async function cardo(month = thisMonth()) {
     <div class="kpis">
       <div class="card kpi"><small>Ore totali</small><b>${fmtHours(r.total_hours)}</b><span>${r.bookings.length} prenotazioni</span></div>
       <div class="card kpi"><small>Aziende</small><b>${r.companies.length}</b><span>da fatturare</span></div>
-      <div class="card kpi"><small>Tariffa oraria</small><b>${r.rate ? euro(r.rate) : '—'}</b><span><a href="#" id="rate-edit">${r.rate ? 'Modifica' : 'Imposta la tariffa'}</a></span></div>
-      <div class="card kpi"><small>Totale da fatturare</small><b>${r.rate ? euro(r.total_amount) : '—'}</b><span>${r.rate ? 'IVA esclusa' : 'imposta la tariffa per calcolarlo'}</span></div>
+      <div class="card kpi"><small>Media per azienda</small><b>${r.companies.length ? fmtHours(r.total_hours / r.companies.length) : '—'}</b><span>nel mese</span></div>
+      <div class="card kpi"><small>Non utilizzate</small><b>${r.bookings.filter((b) => b.status === 'liberata').length}</b><span>prenotazioni</span></div>
     </div>
     <div class="card"><div class="card-head"><h3>Riepilogo per azienda</h3></div>
-      ${r.companies.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Azienda</th><th class="num">Prenotazioni</th><th class="num">Ore</th><th class="num">Importo</th></tr></thead><tbody>
-        ${r.companies.map((c) => `<tr><td><b>${esc(c.company)}</b></td><td class="num">${c.bookings}</td><td class="num">${fmtHours(c.hours)}</td><td class="num">${euro(c.amount)}</td></tr>`).join('')}
-        <tr style="font-weight:700;background:var(--soft,#f5f2ec)"><td>Totale</td><td class="num">${r.bookings.length}</td><td class="num">${fmtHours(r.total_hours)}</td><td class="num">${euro(r.total_amount)}</td></tr>
+      ${r.companies.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Azienda</th><th class="num">Prenotazioni</th><th class="num">Ore</th></tr></thead><tbody>
+        ${r.companies.map((c) => `<tr><td><b>${esc(c.company)}</b></td><td class="num">${c.bookings}</td><td class="num">${fmtHours(c.hours)}</td></tr>`).join('')}
+        <tr style="font-weight:700;background:var(--soft,#f5f2ec)"><td>Totale</td><td class="num">${r.bookings.length}</td><td class="num">${fmtHours(r.total_hours)}</td></tr>
       </tbody></table></div>` : '<p class="muted card-pad">Nessuna prenotazione della Sala Cardo in questo mese.</p>'}
     </div>
     ${r.bookings.length ? `<div class="card" style="margin-top:20px"><div class="card-head"><h3>Dettaglio prenotazioni</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Data</th><th>Orario</th><th class="num">Ore</th><th>Azienda</th><th>Riunione</th><th>Prenotata da</th><th>Stato</th></tr></thead><tbody>
@@ -155,14 +155,6 @@ async function cardo(month = thisMonth()) {
     <p class="muted" style="margin-top:14px">Le prenotazioni della Sala Cardo si fanno dal calendario scegliendo «Per conto dell'azienda». Contano tutte le prenotazioni confermate del mese, comprese quelle non utilizzate; quelle annullate non compaiono.</p>`;
   $('#m').onchange = (e) => cardo(e.target.value);
   $('#mp').onclick = () => cardo(shiftMonth(month, -1)); $('#mn').onclick = () => cardo(shiftMonth(month, 1));
-  $('#rate-edit').onclick = async (e) => {
-    e.preventDefault();
-    const v = prompt('Tariffa oraria della Sala Cardo in euro (IVA esclusa). Lascia vuoto per vedere solo le ore.', r.rate ? String(r.rate).replace('.', ',') : '');
-    if (v === null) return;
-    const n = v.trim() === '' ? '' : String(parseFloat(v.replace(',', '.')));
-    if (n !== '' && !(+n >= 0)) return toast('Tariffa non valida', 'error');
-    await api('/api/admin/settings', { method: 'PUT', body: { cardo_hourly_rate: n } }); toast('Tariffa salvata'); cardo(month);
-  };
 }
 
 /* ------------------------------------------------------------ prenotazioni */

@@ -1405,7 +1405,7 @@ function report(month) {
 // ---------------------------------------------------------------- registro Sala Cardo (fatturazione mensile)
 function cardoRegister(month) {
   need(/^\d{4}-\d{2}$/.test(month), 400, 'Mese non valido');
-  const rate = parseFloat(String(getSettings().cardo_hourly_rate || '').replace(',', '.')) || 0;
+  const rate = 0; // nessun prezzo nel registro: solo ore
   const rows = db.prepare(`${BOOKING_SELECT} WHERE r.kind='reception' AND substr(b.date,1,7)=? AND b.status IN ('confermata','liberata') ORDER BY b.date, b.start`).all(month);
   const byCo = {};
   const list = rows.map((b) => {
