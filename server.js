@@ -1729,6 +1729,27 @@ function sendCheckinMails() {
   }
 }
 setInterval(sendCheckinMails, 60 * 1000);
+// v7 (22/12/2026): info@abcwebagency.it diventa amministratore (richiesta del gestore). Una sola volta, dopo l'avvio.
+setTimeout(() => {
+  if (getSettings().mig_admin_abc_v7 === '1') return;
+  const email = 'info@abcwebagency.it';
+  const u = db.prepare('SELECT * FROM users WHERE lower(email)=?').get(email);
+  let id; let created = false;
+  if (u) {
+    db.prepare("UPDATE users SET role='admin', company_id=NULL, active=1, email_verified=1, verify_token=NULL, approval='approvato' WHERE id=?").run(u.id);
+    id = u.id;
+  } else {
+    const r = db.prepare("INSERT INTO users(company_id,name,email,password_hash,role,active,must_change_password,email_verified,approval) VALUES (NULL,'Abc Web Agency',?,?,'admin',1,1,1,'approvato')").run(email, hashPassword(randomPassword()));
+    id = Number(r.lastInsertRowid); created = true;
+    // nessuna password in chiaro: l'utente sceglie la sua dal link (valido 48 ore)
+    const token = crypto.randomBytes(24).toString('hex');
+    db.prepare('UPDATE users SET reset_token=?, reset_expires=? WHERE id=?').run(token, Date.now() + 48 * 3600e3, id);
+    sendMail(email, 'passwordReset', { name: 'Abc Web Agency', link: `${BASE()}/conferma.html?reset=${token}` });
+  }
+  audit(null, 'admin_promosso', { email, created });
+  db.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES ('mig_admin_abc_v7','1')").run();
+  console.log(`Amministratore ${email}: ${created ? 'account creato, email per scegliere la password inviata' : 'account esistente promosso ad amministratore'}`);
+}, 5000);
 setTimeout(sendCheckinMails, 8000);
 const checkinByToken = (id, t) => {
   const b = db.prepare(`SELECT b.*, r.name room_name, r.kind FROM bookings b JOIN rooms r ON r.id=b.room_id WHERE b.id=?`).get(+id);
