@@ -459,7 +459,7 @@ async function impostazioni() {
       <div class="card"><div class="card-head"><h3>Registrazione e palestra</h3></div><div class="card-pad">
         ${chk('registration_enabled', 'Le aziende possono registrarsi da sole', "Pagina pubblica di iscrizione con conferma via email. Il primo iscritto di un'azienda diventa referente.")}
         ${chk('registration_approval', "Ogni iscrizione va approvata dall'amministrazione", 'Dopo la conferma email la richiesta compare in “Iscrizioni da approvare”: la password viene inviata solo dopo la tua approvazione.')}
-        <label class="field"><span>Email che riceve gli avvisi delle iscrizioni da approvare</span><input type="email" name="admin_notify_email" value="${esc(s.admin_notify_email)}" placeholder="es. info@ufficicardo.com"></label>
+        <label class="field"><span>Email che riceve tutte le notifiche dell'amministrazione</span><input type="email" name="admin_notify_email" value="${esc(s.admin_notify_email)}" placeholder="es. info@ufficicardo.com"></label>
         <label class="field"><span>Email che riceve i moduli della palestra</span><input type="email" name="gym_waiver_email" value="${esc(s.gym_waiver_email)}" required></label>
         ${chk('gym_saturday', 'Palestra prenotabile anche il sabato', 'Stessi orari dei giorni feriali. Le sale riunioni restano dal lunedì al venerdì.')}
         <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">

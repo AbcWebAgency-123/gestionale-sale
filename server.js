@@ -159,7 +159,7 @@ const DEFAULT_SETTINGS = {
   display_show_company: '1',         // il display mostra l'azienda
   default_monthly_quota_hours: '10', // ore di sala al mese per azienda (vuoto = illimitate)
   registration_enabled: '1',         // le aziende possono registrarsi da sole
-  admin_notify_email: '',            // avviso all'amministrazione per ogni nuova iscrizione
+  admin_notify_email: 'info@ufficicardo.com', // tutte le notifiche per l'amministrazione arrivano solo qui
   reminders_enabled: '1',            // promemoria 24 ore prima
   penalties_enabled: '1',
   penalty_amount: '25',              // euro
@@ -407,6 +407,15 @@ seed();
   set.run('gym_slots', '06:30-07:30,07:30-08:30,08:30-09:30,09:30-10:30,10:30-11:30,11:30-12:30,12:30-13:30,13:30-14:30,14:30-15:30,15:30-16:30,16:30-17:30,17:30-18:30,18:30-19:30,19:30-20:30');
   set.run('mig_hours_v5', '1');
   console.log('Orari aggiornati: sale a ore intere, palestra a fasce di 1 ora');
+})();
+// v6 (22/12/2026): tutte le notifiche dell'amministrazione solo a info@ufficicardo.com
+(() => {
+  if (getSettings().mig_notify_v6 === '1') return;
+  const set = db.prepare('INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)');
+  set.run('admin_notify_email', 'info@ufficicardo.com');
+  set.run('gym_waiver_email', 'info@ufficicardo.com');
+  set.run('mig_notify_v6', '1');
+  console.log('Notifiche amministrazione: solo info@ufficicardo.com');
 })();
 
 // ---------------------------------------------------------------- email
@@ -1195,10 +1204,10 @@ route('PUT', '/api/admin/users/:id', (req, res, ctx) => {
   audit(ctx.user.id, 'utente_modificato', id); send(res, 200, { ok: true });
 }, A);
 // --- iscrizioni da approvare
+// notifiche per l'amministrazione: un solo indirizzo (Impostazioni → email per le notifiche), mai agli altri admin
 function adminRecipients() {
   const n = String(getSettings().admin_notify_email || '').trim();
-  if (n) return [n];
-  return db.prepare("SELECT email FROM users WHERE role='admin' AND active=1").all().map((r) => r.email).filter((e) => EMAIL_RE.test(e) && !e.endsWith('.local'));
+  return [EMAIL_RE.test(n) ? n : 'info@ufficicardo.com'];
 }
 route('GET', '/api/admin/registrations', (req, res) => {
   const rows = db.prepare(`SELECT u.id,u.name,u.first_name,u.last_name,u.email,u.role,u.created_at,u.company_id,c.name company_name,
@@ -1560,8 +1569,7 @@ route('POST', '/api/register/confirm', (req, res, ctx) => {
   const pw = randomPassword();
   db.prepare('UPDATE users SET password_hash=?, active=1, email_verified=1, verify_token=NULL, verify_expires=NULL, must_change_password=0 WHERE id=?').run(hashPassword(pw), u.id);
   sendMail(u.email, 'welcome', { name: u.first_name || u.name, company: u.company_name || '', email: u.email, password: pw, quota: u.company_id ? effectiveQuota(u.company_id) : null });
-  const notify = getSettings().admin_notify_email;
-  if (notify) sendMail(notify, 'adminNewUser', { name: u.name, email: u.email, company: u.company_name || '', newCompany: u.role === 'referente' });
+  for (const notify of adminRecipients()) sendMail(notify, 'adminNewUser', { name: u.name, email: u.email, company: u.company_name || '', newCompany: u.role === 'referente' });
   audit(u.id, 'iscrizione_confermata', u.email);
   broadcast();
   send(res, 200, { ok: true, name: u.first_name || u.name, email: u.email, company: u.company_name, password: pw });
