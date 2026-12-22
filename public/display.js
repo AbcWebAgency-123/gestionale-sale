@@ -103,12 +103,12 @@ function renderGym(n) {
   let cls = 'libera'; let word = 'Libera'; let sub = st.next ? `Prossimo ingresso alle ${st.next.start}` : 'Nessun ingresso previsto oggi';
   if (!st.open) { cls = 'chiusa'; word = 'Chiusa'; sub = 'Oggi la palestra è chiusa'; }
   else if (cur.length >= 2) { cls = 'occupata'; word = 'Completa'; sub = `Fino alle ${cur[0].end}`; }
-  else if (cur.length === 1) { cls = 'in_arrivo'; word = 'In uso'; sub = `${G[cur[0].gender] || ''} fino alle ${cur[0].end} · 1 posto libero`; }
+  else if (cur.length === 1) { cls = 'in_arrivo'; word = 'In uso'; sub = `${esc(cur[0].person || G[cur[0].gender] || '')} fino alle ${cur[0].end} · 1 posto libero`; }
   else if (st.status === 'fuori_orario') { cls = 'fuori_orario'; word = 'Chiusa'; sub = `Aperta dalle ${(st.hours || {}).open || st.open_time} alle ${(st.hours || {}).close || st.close_time}`; }
   else if (st.slots && st.slots.length && !st.slots.some((x) => toMin(x.start) <= n.min && n.min < toMin(x.end))) { const nx = st.slots.find((x) => toMin(x.start) > n.min); sub = nx ? `Prossima fascia ${nx.start}–${nx.end}` : sub; }
-  const people = cur.length ? `<div class="meeting"><div class="m-label">In palestra adesso</div>${cur.map((c) => `<div class="m-title" style="font-size:3vh">${G[c.gender] || ''}${c.company ? ' · ' + esc(c.company) : ''} <span style="opacity:.7;font-weight:600">${c.start}–${c.end}</span></div>`).join('')}</div>` : '';
+  const people = cur.length ? `<div class="meeting"><div class="m-label">In palestra adesso</div>${cur.map((c) => `<div class="m-title" style="font-size:3vh">${esc(c.person || G[c.gender] || '')}${c.company ? ' · ' + esc(c.company) : ''} <span style="opacity:.7;font-weight:600">${c.start}–${c.end}</span></div>`).join('')}</div>` : '';
   const toCheck = (st.today || []).filter((b) => !b.checked_in && n.min >= toMin(b.start) - 10 && n.min < toMin(b.end));
-  const actions = st.checkin_required && toCheck.length ? `<div class="actions">${toCheck.map((b) => `<button class="act primary" data-act="checkin" data-id="${b.id}">✓ Conferma presenza · ${G[b.gender] || ''} ${b.start}</button>`).join('')}</div>` : '';
+  const actions = st.checkin_required && toCheck.length ? `<div class="actions">${toCheck.map((b) => `<button class="act primary" data-act="checkin" data-id="${b.id}">✓ Conferma presenza · ${esc(b.person || G[b.gender] || '')} ${b.start}</button>`).join('')}</div>` : '';
   weekScreen({ cls, word, sub, meeting: people, actions: actions.replace(/^<div class="actions">|<\/div>$/g, '') });
   bindActions();
 }
@@ -185,7 +185,7 @@ function weekScreen({ cls, word, sub, meeting, actions }) {
       const lane = gym ? (gymLaneOf(b, list) === 'F' ? 'lane-r' : 'lane-l') : '';
       const short = toMin(b.end) - toMin(b.start) <= 60 ? 'short' : '';
       return `<div class="wk-b ${lane} ${short} ${ended ? 'past' : ''} ${now ? 'now' : ''}" style="top:${pos(b.start)}%;height:${pos(b.end) - pos(b.start)}%">
-        ${gym ? `<span class="g1">${G2[b.gender] || ''}</span>` : `<b>${b.start}–${b.end}</b><span>${esc(b.company || b.title)}</span>`}${!gym && b.company && b.title && b.title !== 'Riservata' ? `<em>${esc(b.title)}</em>` : ''}</div>`;
+        ${gym ? `<span class="g1${String(b.person || '').split(' ')[0].length > 8 ? ' long' : ''}">${esc(b.person || G2[b.gender] || '').replace(/ (\S+\.)$/, '<br>$1')}</span>` : `<b>${b.start}–${b.end}</b><span>${esc(b.company || b.title)}</span>`}${!gym && b.company && b.title && b.title !== 'Riservata' ? `<em>${esc(b.title)}</em>` : ''}</div>`;
     }).join('');
     const pastShade = past ? 100 : isToday ? Math.max(0, Math.min(100, ((n.min - o) / span) * 100)) : 0;
     const sel = pick && pick.date === d.date ? `<div class="wk-pick" style="top:${pos(pick.start)}%;height:${pos(pick.end) - pos(pick.start)}%"><b>${pick.start}</b></div>` : '';

@@ -685,7 +685,7 @@ function bookingView(b, user, s) {
     can_edit: !!(isAdmin || mine || (sameCompany && user.role === 'referente')),
   };
 }
-const BOOKING_SELECT = `SELECT b.*, c.name company_name, u.name user_name, r.name room_name FROM bookings b
+const BOOKING_SELECT = `SELECT b.*, c.name company_name, u.name user_name, u.first_name user_first, u.last_name user_last, r.name room_name FROM bookings b
   LEFT JOIN companies c ON c.id=b.company_id LEFT JOIN users u ON u.id=b.user_id JOIN rooms r ON r.id=b.room_id`;
 
 function roomsList(all = false) {
@@ -701,6 +701,13 @@ function displayAuth(token) {
   need(room, 401, 'Token display non valido');
   return { room };
 }
+// nome da mostrare sul televisore della palestra: nome e iniziale del cognome (es. "Mario R.")
+function displayPerson(b) {
+  const f = String(b.user_first || '').trim(); const l = String(b.user_last || '').trim();
+  if (f) return l ? `${f} ${l[0].toUpperCase()}.` : f;
+  const parts = String(b.user_name || '').trim().split(/\s+/).filter(Boolean);
+  return parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.` : (parts[0] || '');
+}
 function roomState(room, s, n) {
   const list = db.prepare(`${BOOKING_SELECT} WHERE b.room_id=? AND b.date=? AND b.status='confermata' ORDER BY b.start`).all(room.id, n.date);
   const open = n.date && dayOpenFor(room, n.date) && !db.prepare('SELECT 1 FROM closures WHERE date=?').get(n.date);
@@ -708,6 +715,7 @@ function roomState(room, s, n) {
     id: b.id, start: b.start, end: b.end,
     title: s.display_show_title === '1' ? b.title : 'Riunione',
     company: s.display_show_company === '1' ? (b.company_name || '') : '',
+    person: room.kind === 'palestra' ? displayPerson(b) : '',
     checked_in: !!b.checked_in_at,
     gender: b.gender || null,
   }));
@@ -1087,7 +1095,7 @@ function roomWeek(room, s, n) {
   const rows = db.prepare(`${BOOKING_SELECT} WHERE b.room_id=? AND b.date BETWEEN ? AND ? AND b.status='confermata' ORDER BY b.date,b.start`).all(room.id, days[0], days[days.length - 1]);
   return {
     days: days.map((d) => ({ date: d, closed: closures[d] || null })),
-    bookings: rows.map((b) => ({ id: b.id, date: b.date, start: b.start, end: b.end, gender: b.gender || null,
+    bookings: rows.map((b) => ({ id: b.id, date: b.date, start: b.start, end: b.end, gender: b.gender || null, person: room.kind === 'palestra' ? displayPerson(b) : '',
       title: s.display_show_title === '1' ? b.title : 'Riservata', company: s.display_show_company === '1' ? (b.company_name || '') : '' })),
   };
 }

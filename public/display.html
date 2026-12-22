@@ -109,12 +109,16 @@
     .wk-b em { font-style: normal; font-size: 1.45vh; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .wk-b.past { opacity: .4; }
     .wk-b.short em { display: none; }
-    .wk-b .g1 { font-size: 1.6vh; line-height: 1.1; }
+    .wk-b span.g1 { font-size: 1.4vh; line-height: 1.15; display: block; white-space: normal; text-overflow: clip; overflow: hidden; overflow-wrap: normal; max-height: 2.35em; letter-spacing: -.01em; }
+    .wk-b span.g1.long { font-size: 1.05vh; letter-spacing: -.02em; }
+    .wk-b.lane-l, .wk-b.lane-r { padding-left: .55vh; padding-right: .4vh; border-left-width: .35vh; }
     .wk-b.lane-l, .wk-b.lane-r { justify-content: center; padding: .3vh .8vh; }
     @media (orientation: portrait) { .wk-b.short b { display: none; } }
     .wk-b.now { background: #fff; color: #a7406b; }
     .wk-b.lane-l { right: 50%; margin-right: .25vh; background: #2f6fb0; }
     .wk-b.lane-r { left: 50%; margin-left: .25vh; background: #a7406b; }
+    /* palestra: l'ingresso in corso resta del suo colore, con un bordo bianco ben visibile */
+    .wk-b.now.lane-l, .wk-b.now.lane-r { color: #fff; box-shadow: 0 0 0 .3vh #fff, 0 .4vh 1.4vh rgba(0,0,0,.35); }
     .wk-lanes { display: flex; width: 100%; font-size: 1.1vh; font-weight: 800; letter-spacing: .1em; margin-top: .3vh; }
     .wk-lanes span { opacity: .55 !important; letter-spacing: 0 !important; font-size: 1.1vh !important; }
     .wk-b.lane-l b, .wk-b.lane-r b { white-space: nowrap; }
