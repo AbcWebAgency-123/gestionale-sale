@@ -694,7 +694,7 @@ function bookingView(b, user, s) {
     notes: (isAdmin || sameCompany) ? b.notes : undefined,
     series_id: b.series_id, checked_in: !!b.checked_in_at, gender: b.gender || null,
     mine: !!mine, own_company: !!sameCompany, door_opened: !!b.door_opened_at,
-    can_edit: !!(isAdmin || mine || (sameCompany && user.role === 'referente')),
+    can_edit: !!(isAdmin || ((mine || (sameCompany && user.role === 'referente')) && !receptionRoomIds().has(b.room_id))),
   };
 }
 const BOOKING_SELECT = `SELECT b.*, c.name company_name, u.name user_name, u.first_name user_first, u.last_name user_last, r.name room_name FROM bookings b
@@ -952,12 +952,17 @@ function createBookings(ctx, body) {
 }
 route('POST', '/api/bookings', (req, res, ctx) => send(res, 201, createBookings(ctx, ctx.body)));
 
+// sale gestite solo dal desk (Sala Cardo): elenco breve, letto ogni volta
+function receptionRoomIds() { return new Set(db.prepare("SELECT id FROM rooms WHERE kind='reception'").all().map((r) => r.id)); }
 function loadEditable(ctx, id) {
   const b = db.prepare('SELECT * FROM bookings WHERE id=?').get(id);
   need(b, 404, 'Prenotazione non trovata');
   const u = ctx.user;
   const ok = u.role === 'admin' || b.user_id === u.id || (u.role === 'referente' && b.company_id && b.company_id === u.company_id);
   need(ok, 403, 'Non puoi modificare questa prenotazione');
+  // Sala Cardo: la gestisce solo l'amministrazione al desk
+  const rk = db.prepare('SELECT kind, name FROM rooms WHERE id=?').get(b.room_id);
+  need(u.role === 'admin' || !rk || rk.kind !== 'reception', 403, `La ${rk ? rk.name : 'sala'} si modifica o si annulla solo al desk dell'amministrazione`);
   return b;
 }
 route('PUT', '/api/bookings/:id', (req, res, ctx) => {
