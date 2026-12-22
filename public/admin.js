@@ -9,6 +9,7 @@ const SECTIONS = [
   ['utenti', 'Utenti', ic('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.8c1.7.8 2.8 2.5 3 5.2"/>')],
   ['sale', 'Sale e display', ic('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>')],
   ['palestra', 'Palestra e moduli', ic('<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>')],
+  ['cardo', 'Registro Sala Cardo', ic('<path d="M9 3h6l1 3H8l1-3zM6 6h12a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM9 11h6M9 15h4"/>')],
   ['penali', 'Penali', ic('<path d="M12 3v18M17 7.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.6 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3"/>')],
   ['email', 'Email inviate', ic('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>')],
   ['chiusure', 'Chiusure e festività', ic('<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>')],
@@ -70,7 +71,7 @@ function show() {
   const s = (location.hash || '#panoramica').slice(1);
   $$('#side-nav button').forEach((b) => b.classList.toggle('active', b.dataset.s === s));
   stopLive();
-  ({ panoramica, prenotazioni, iscrizioni, aziende, utenti, sale, palestra, penali, email, chiusure, impostazioni, registro }[s] || panoramica)();
+  ({ panoramica, prenotazioni, iscrizioni, aziende, utenti, sale, palestra, cardo, penali, email, chiusure, impostazioni, registro }[s] || panoramica)();
 }
 const C = () => $('#content');
 // da telefono le tabelle diventano schede: ogni cella riceve il nome della sua colonna
@@ -121,6 +122,47 @@ async function panoramica(month = thisMonth()) {
       ${r.companies.map((x) => `<tr><td>${esc(x.company)}</td><td class="num">${fmtHours(x.hours)}</td><td class="num">${x.bookings}</td><td class="num">${x.no_show || ''}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
   $('#m').onchange = (e) => panoramica(e.target.value);
   drawLive(); stopLive(); liveTimer = setInterval(drawLive, 30000);
+}
+
+/* ------------------------------------------------------------ registro Sala Cardo (fatturazione) */
+const euro = (v) => v === null || v === undefined ? '—' : v.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' });
+const monthLabel = (m) => { const s = new Date(m + '-15T12:00:00Z').toLocaleDateString('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' }); return s[0].toUpperCase() + s.slice(1); };
+const shiftMonth = (m, d) => { const [y, mm] = m.split('-').map(Number); const t = new Date(Date.UTC(y, mm - 1 + d, 1)); return t.toISOString().slice(0, 7); };
+async function cardo(month = thisMonth()) {
+  const r = await api(`/api/admin/cardo?month=${month}`);
+  const st = (b) => b.status === 'liberata' ? '<span class="tag tag-red">Non utilizzata</span>' : b.done ? '<span class="tag tag-green">Svolta</span>' : '<span class="tag">In programma</span>';
+  const fmtD = (d) => new Date(d + 'T12:00:00Z').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  C().innerHTML = head('Registro Sala Cardo', `Ore prenotate dalle aziende in ${monthLabel(month).toLowerCase()}, per la fatturazione dell'affitto`,
+    `<button class="btn btn-ghost" id="mp" title="Mese precedente">‹</button>
+     <input type="month" id="m" value="${month}" style="width:170px">
+     <button class="btn btn-ghost" id="mn" title="Mese successivo">›</button>
+     <a class="btn btn-primary" href="/api/admin/cardo.csv?month=${month}">Scarica per Excel</a>`) + `
+    <div class="kpis">
+      <div class="card kpi"><small>Ore totali</small><b>${fmtHours(r.total_hours)}</b><span>${r.bookings.length} prenotazioni</span></div>
+      <div class="card kpi"><small>Aziende</small><b>${r.companies.length}</b><span>da fatturare</span></div>
+      <div class="card kpi"><small>Tariffa oraria</small><b>${r.rate ? euro(r.rate) : '—'}</b><span><a href="#" id="rate-edit">${r.rate ? 'Modifica' : 'Imposta la tariffa'}</a></span></div>
+      <div class="card kpi"><small>Totale da fatturare</small><b>${r.rate ? euro(r.total_amount) : '—'}</b><span>${r.rate ? 'IVA esclusa' : 'imposta la tariffa per calcolarlo'}</span></div>
+    </div>
+    <div class="card"><div class="card-head"><h3>Riepilogo per azienda</h3></div>
+      ${r.companies.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Azienda</th><th class="num">Prenotazioni</th><th class="num">Ore</th><th class="num">Importo</th></tr></thead><tbody>
+        ${r.companies.map((c) => `<tr><td><b>${esc(c.company)}</b></td><td class="num">${c.bookings}</td><td class="num">${fmtHours(c.hours)}</td><td class="num">${euro(c.amount)}</td></tr>`).join('')}
+        <tr style="font-weight:700;background:var(--soft,#f5f2ec)"><td>Totale</td><td class="num">${r.bookings.length}</td><td class="num">${fmtHours(r.total_hours)}</td><td class="num">${euro(r.total_amount)}</td></tr>
+      </tbody></table></div>` : '<p class="muted card-pad">Nessuna prenotazione della Sala Cardo in questo mese.</p>'}
+    </div>
+    ${r.bookings.length ? `<div class="card" style="margin-top:20px"><div class="card-head"><h3>Dettaglio prenotazioni</h3></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Data</th><th>Orario</th><th class="num">Ore</th><th>Azienda</th><th>Riunione</th><th>Prenotata da</th><th>Stato</th></tr></thead><tbody>
+      ${r.bookings.map((b) => `<tr><td>${fmtD(b.date)}</td><td>${b.start}–${b.end}</td><td class="num">${fmtHours(b.hours)}</td><td>${esc(b.company)}</td><td>${esc(b.title || '')}</td><td>${esc(b.booked_by || '')}</td><td>${st(b)}</td></tr>`).join('')}
+    </tbody></table></div></div>` : ''}
+    <p class="muted" style="margin-top:14px">Le prenotazioni della Sala Cardo si fanno dal calendario scegliendo «Per conto dell'azienda». Contano tutte le prenotazioni confermate del mese, comprese quelle non utilizzate; quelle annullate non compaiono.</p>`;
+  $('#m').onchange = (e) => cardo(e.target.value);
+  $('#mp').onclick = () => cardo(shiftMonth(month, -1)); $('#mn').onclick = () => cardo(shiftMonth(month, 1));
+  $('#rate-edit').onclick = async (e) => {
+    e.preventDefault();
+    const v = prompt('Tariffa oraria della Sala Cardo in euro (IVA esclusa). Lascia vuoto per vedere solo le ore.', r.rate ? String(r.rate).replace('.', ',') : '');
+    if (v === null) return;
+    const n = v.trim() === '' ? '' : String(parseFloat(v.replace(',', '.')));
+    if (n !== '' && !(+n >= 0)) return toast('Tariffa non valida', 'error');
+    await api('/api/admin/settings', { method: 'PUT', body: { cardo_hourly_rate: n } }); toast('Tariffa salvata'); cardo(month);
+  };
 }
 
 /* ------------------------------------------------------------ prenotazioni */

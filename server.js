@@ -172,6 +172,7 @@ const DEFAULT_SETTINGS = {
   gym_slots: '06:30-07:30,07:30-08:30,08:30-09:30,09:30-10:30,10:30-11:30,11:30-12:30,12:30-13:30,13:30-14:30,14:30-15:30,15:30-16:30,16:30-17:30,17:30-18:30,18:30-19:30,19:30-20:30', // 1 ora, doccia compresa
   current_month_only: '1',           // le aziende prenotano solo nel mese in corso…
   next_month_open_day: '20',         // …e dal giorno 20 anche nel mese successivo
+  cardo_hourly_rate: '',             // tariffa oraria della Sala Cardo per il registro di fatturazione (vuoto = solo ore)
   weather_on: '1',                   // meteo in tempo reale sui televisori
   weather_place: 'Roma',
   weather_lat: '41.8461', weather_lon: '12.6006', // Via Francesco Antolisei 6, Roma
@@ -474,7 +475,9 @@ function autoRelease() {
   if (!s.checkin) return 0;
   const n = now();
   // solo prenotazioni create dopo l'attivazione del check-in, e da almeno "grace" minuti (chi prenota l'ora in corso ha il suo margine)
+  // la Sala Cardo (prenotata dalla reception) non richiede la conferma di presenza
   const rows = db.prepare(`SELECT * FROM bookings WHERE status='confermata' AND checked_in_at IS NULL AND date=? AND created_at >= ?
+    AND room_id NOT IN (SELECT id FROM rooms WHERE kind='reception')
     AND (strftime('%s','now') - strftime('%s', created_at)) >= ? * 60`).all(n.date, s.checkin_enabled_at || '', s.grace);
   let changed = 0;
   for (const b of rows) {
@@ -895,6 +898,8 @@ function createBookings(ctx, body) {
   need(title, 400, 'Inserisci un titolo per la riunione');
   let companyId = ctx.user.company_id;
   if (isAdmin && body.company_id !== undefined) companyId = body.company_id ? parseInt(body.company_id, 10) : null;
+  // Sala Cardo: si fattura all'azienda, quindi l'azienda è obbligatoria
+  if (room.kind === 'reception') need(companyId, 400, `Per la ${room.name} scegli «Per conto dell'azienda»: serve per la fatturazione mensile`);
   need(companyId || isAdmin, 400, 'Il tuo utente non è associato a nessuna azienda');
   const attendees = gym ? 1 : (body.attendees ? Math.max(0, parseInt(body.attendees, 10) || 0) : null);
   const repeat = Math.min(Math.max(parseInt(body.repeat_weeks, 10) || 0, 0), s.maxRepeat);
@@ -1039,7 +1044,7 @@ route('GET', '/api/display/state', (req, res, ctx) => {
   const s = getSettings(); const n = now();
   const base = { version: BOOT_ID, building_name: s.building_name, timezone: TZ, now: n, open_time: s.open_time, close_time: s.close_time, checkin_required: s.checkin_required === '1', checkin_grace_minutes: parseInt(s.checkin_grace_minutes, 10) };
   if (a.lobby) return send(res, 200, { ...base, lobby: true, rooms: roomsList().map((r) => roomState(r, s, n)) });
-  send(res, 200, { ...base, lobby: false, ...roomState(a.room, s, n), week: roomWeek(a.room, s, n), book_url: `${BASE()}/index.html?prenota=${a.room.id}`, gym_saturday: s.gym_saturday === '1', weather_on: s.weather_on === '1' });
+  send(res, 200, { ...base, lobby: false, ...roomState(a.room, s, n), week: roomWeek(a.room, s, n), book_url: `${BASE()}/index.html?prenota=${a.room.id}`, gym_saturday: s.gym_saturday === '1', weather_on: s.weather_on === '1', ...(a.room.kind === 'reception' ? { checkin_required: false } : {}) });
 }, { public: true });
 // ---------------------------------------------------------------- meteo per i televisori (Open-Meteo, senza chiave)
 // Il server lo chiede al massimo ogni 10 minuti e lo tiene in memoria: i televisori chiedono solo a noi.
@@ -1351,7 +1356,7 @@ route('DELETE', '/api/admin/closures/:date', (req, res, ctx) => {
 }, A);
 
 const EDITABLE_SETTINGS = ['building_name', 'open_time', 'close_time', 'slot_minutes', 'booking_step_minutes', 'max_hours_per_booking', 'max_advance_days', 'max_active_per_company', 'max_repeat_weeks', 'checkin_required', 'checkin_grace_minutes', 'show_titles_to_others', 'display_show_title', 'display_show_company',
-  'default_monthly_quota_hours', 'registration_enabled', 'registration_approval', 'gym_saturday', 'gym_weekly_hours', 'gym_slots', 'current_month_only', 'next_month_open_day', 'gym_rotation', 'gym_same_day_fill', 'weather_on', 'weather_place', 'door_open_minutes_before', 'door_pulse_seconds', 'door_counts_as_checkin', 'admin_notify_email', 'reminders_enabled', 'penalties_enabled', 'penalty_amount', 'cancel_notice_hours', 'gym_rule', 'gym_waiver_email'];
+  'default_monthly_quota_hours', 'registration_enabled', 'registration_approval', 'gym_saturday', 'gym_weekly_hours', 'gym_slots', 'current_month_only', 'next_month_open_day', 'gym_rotation', 'gym_same_day_fill', 'weather_on', 'weather_place', 'cardo_hourly_rate', 'door_open_minutes_before', 'door_pulse_seconds', 'door_counts_as_checkin', 'admin_notify_email', 'reminders_enabled', 'penalties_enabled', 'penalty_amount', 'cancel_notice_hours', 'gym_rule', 'gym_waiver_email'];
 route('GET', '/api/admin/settings', (req, res) => send(res, 200, { ...getSettings(), smtp_configured: mailer.isConfigured(), gym_template_custom: fs.existsSync(path.join(DATA_DIR, 'modulo-palestra.pdf')) }), A);
 route('PUT', '/api/admin/settings', (req, res, ctx) => {
   const b = ctx.body;
@@ -1397,6 +1402,36 @@ function report(month) {
   const companies = Object.values(byCompany).map((c) => ({ ...c, hours: +c.hours.toFixed(2) })).sort((a, b) => b.hours - a.hours);
   return { month, workdays, hours_available_per_room: workdays * dayHours, rooms, companies, bookings: rows.filter((b) => b.status === 'confermata').length };
 }
+// ---------------------------------------------------------------- registro Sala Cardo (fatturazione mensile)
+function cardoRegister(month) {
+  need(/^\d{4}-\d{2}$/.test(month), 400, 'Mese non valido');
+  const rate = parseFloat(String(getSettings().cardo_hourly_rate || '').replace(',', '.')) || 0;
+  const rows = db.prepare(`${BOOKING_SELECT} WHERE r.kind='reception' AND substr(b.date,1,7)=? AND b.status IN ('confermata','liberata') ORDER BY b.date, b.start`).all(month);
+  const byCo = {};
+  const list = rows.map((b) => {
+    const h = (toMin(b.end) - toMin(b.start)) / 60;
+    const key = b.company_id || 0;
+    byCo[key] ??= { company_id: b.company_id, company: b.company_name || '(senza azienda)', hours: 0, bookings: 0 };
+    byCo[key].hours += h; byCo[key].bookings++;
+    return { id: b.id, date: b.date, start: b.start, end: b.end, hours: +h.toFixed(2), room: b.room_name, company: b.company_name || '(senza azienda)', title: b.title, attendees: b.attendees,
+      booked_by: b.user_name, status: b.status, done: b.date < now().date || (b.date === now().date && b.end <= now().time) };
+  });
+  const companies = Object.values(byCo).map((c) => ({ ...c, hours: +c.hours.toFixed(2), amount: rate ? +(c.hours * rate).toFixed(2) : null })).sort((a, b) => a.company.localeCompare(b.company, 'it'));
+  const tot = companies.reduce((t, c) => t + c.hours, 0);
+  return { month, rate: rate || null, companies, bookings: list, total_hours: +tot.toFixed(2), total_amount: rate ? +(tot * rate).toFixed(2) : null };
+}
+route('GET', '/api/admin/cardo', (req, res, ctx) => send(res, 200, cardoRegister(ctx.query.get('month') || now().date.slice(0, 7))), A);
+route('GET', '/api/admin/cardo.csv', (req, res, ctx) => {
+  const r = cardoRegister(ctx.query.get('month') || now().date.slice(0, 7));
+  const num = (v) => v === null || v === undefined ? '' : String(v.toFixed(2)).replace('.', ',');
+  const [y, m] = r.month.split('-');
+  const L = [`Registro Sala Cardo;${m}/${y}`, '', 'RIEPILOGO PER AZIENDA', ['Azienda', 'Prenotazioni', 'Ore', r.rate ? `Importo (€, ${num(r.rate)} €/ora)` : ''].filter(Boolean).join(';')];
+  for (const c of r.companies) L.push([csvCell(c.company), c.bookings, num(c.hours), ...(r.rate ? [num(c.amount)] : [])].join(';'));
+  L.push(['TOTALE', r.bookings.length, num(r.total_hours), ...(r.rate ? [num(r.total_amount)] : [])].join(';'), '', 'DETTAGLIO PRENOTAZIONI',
+    'Data;Dalle;Alle;Ore;Azienda;Riunione;Partecipanti;Prenotata da;Stato');
+  for (const b of r.bookings) L.push([b.date.split('-').reverse().join('/'), b.start, b.end, num(b.hours), b.company, b.title, b.attendees || '', b.booked_by, b.status === 'liberata' ? 'Non utilizzata' : b.done ? 'Svolta' : 'In programma'].map(csvCell).join(';'));
+  send(res, 200, '\ufeff' + L.join('\r\n'), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="sala-cardo-${r.month}.csv"` });
+}, A);
 route('GET', '/api/admin/report', (req, res, ctx) => send(res, 200, report(ctx.query.get('month') || now().date.slice(0, 7))), A);
 const csvCell = (v) => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 route('GET', '/api/admin/export.csv', (req, res, ctx) => {
@@ -1679,7 +1714,7 @@ function sendCheckinMails() {
   if (!s.checkin) return;
   const n = now();
   const rows = db.prepare(`SELECT b.*, u.email, u.name user_name, u.first_name, r.name room_name, r.kind FROM bookings b JOIN users u ON u.id=b.user_id JOIN rooms r ON r.id=b.room_id
-    WHERE b.status='confermata' AND b.checked_in_at IS NULL AND b.checkin_mail_at IS NULL AND b.date=?`).all(n.date);
+    WHERE b.status='confermata' AND b.checked_in_at IS NULL AND b.checkin_mail_at IS NULL AND b.date=? AND r.kind<>'reception'`).all(n.date);
   for (const b of rows) {
     if (checkinState(b, s) !== 'aperta') continue;
     const token = crypto.randomBytes(18).toString('base64url');

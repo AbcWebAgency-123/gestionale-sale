@@ -66,6 +66,7 @@ let doorTimer = null;
 // finestra per confermare la presenza: da 15 minuti prima dell'inizio fino alla scadenza della tolleranza
 function checkinWindow(b) {
   if (!state.cfg.checkin_required || b.status !== 'confermata' || b.checked_in) return null;
+  const rmk = state.cfg.rooms.find((r) => r.id === b.room_id); if (rmk && rmk.kind === 'reception') return null; // Sala Cardo: niente conferma
   const n = nowLocal(); if (b.date !== n.date) return null;
   const from = toMin(b.start) - 15; const until = Math.min(toMin(b.start) + (state.cfg.checkin_grace_minutes || 15), toMin(b.end));
   if (n.min >= until) return null;
